@@ -238,6 +238,29 @@ async def _create_schema() -> None:
             CREATE INDEX IF NOT EXISTS idx_chat_history_search
             ON chat_history (chat_id, created_at DESC)
         """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS assistant_memories (
+                id         BIGSERIAL   PRIMARY KEY,
+                category   TEXT        NOT NULL DEFAULT 'note',
+                content    TEXT        NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS assistant_reminders (
+                id         BIGSERIAL   PRIMARY KEY,
+                channel_id BIGINT      NOT NULL DEFAULT 0,
+                via_dm     BOOLEAN     NOT NULL DEFAULT FALSE,
+                message    TEXT        NOT NULL,
+                due_at     TIMESTAMPTZ NOT NULL,
+                done       BOOLEAN     NOT NULL DEFAULT FALSE,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        await conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_reminders_pending
+            ON assistant_reminders (done, due_at ASC)
+        """)
 
         # ── Initialize Fernet Encryption key if crypto is available ──
         try:
@@ -670,6 +693,147 @@ async def chat_history_clear(chat_id: int) -> int:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Personal Assistant CRUD (Memories & Reminders — Fernet encrypted)
+# ─────────────────────────────────────────────────────────────────────────────
+
+async def memory_add(content: str, category: str = "note") -> Optional[int]:
+    if not _pool:
+        return None
+    try:
+        async with _pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "INSERT INTO assistant_memories (category, content) VALUES ($1, $2) RETURNING id",
+                (category or "note")[:40], _enc(content),
+            )
+            return int(row["id"]) if row else None
+    except Exception as exc:
+        logger.error("[db] memory_add: %s", exc)
+        return None
+
+
+async def memory_load_all() -> list[dict]:
+    if not _pool:
+        return []
+    try:
+        async with _pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT id, category, content, created_at FROM assistant_memories ORDER BY id ASC"
+            )
+        return [
+            {
+                "id":         int(r["id"]),
+                "category":   r["category"],
+                "content":    _dec(r["content"]),
+                "created_at": r["created_at"].isoformat() if r["created_at"] else "",
+            }
+            for r in rows
+        ]
+    except Exception as exc:
+        logger.error("[db] memory_load_all: %s", exc)
+        return []
+
+
+async def memory_delete(mem_id: int) -> bool:
+    if not _pool:
+        return False
+    try:
+        async with _pool.acquire() as conn:
+            res = await conn.execute("DELETE FROM assistant_memories WHERE id = $1", int(mem_id))
+            return int(res.split()[-1]) > 0
+    except Exception as exc:
+        logger.error("[db] memory_delete(%d): %s", mem_id, exc)
+        return False
+
+
+async def memory_clear_all() -> int:
+    if not _pool:
+        return 0
+    try:
+        async with _pool.acquire() as conn:
+            res = await conn.execute("DELETE FROM assistant_memories")
+            return int(res.split()[-1])
+    except Exception as exc:
+        logger.error("[db] memory_clear_all: %s", exc)
+        return 0
+
+
+async def reminder_add(message: str, due_at, channel_id: int = 0,
+                       via_dm: bool = False) -> Optional[int]:
+    if not _pool:
+        return None
+    try:
+        async with _pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO assistant_reminders (channel_id, via_dm, message, due_at)
+                VALUES ($1, $2, $3, $4)
+                RETURNING id
+                """,
+                int(channel_id or 0), bool(via_dm), _enc(message), due_at,
+            )
+            return int(row["id"]) if row else None
+    except Exception as exc:
+        logger.error("[db] reminder_add: %s", exc)
+        return None
+
+
+async def reminder_load_pending() -> list[dict]:
+    if not _pool:
+        return []
+    try:
+        async with _pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT id, channel_id, via_dm, message, due_at
+                FROM assistant_reminders
+                WHERE done = FALSE
+                ORDER BY due_at ASC
+                """
+            )
+        return [
+            {
+                "id":         int(r["id"]),
+                "channel_id": int(r["channel_id"]),
+                "via_dm":     bool(r["via_dm"]),
+                "message":    _dec(r["message"]),
+                "due_at":     r["due_at"],
+            }
+            for r in rows
+        ]
+    except Exception as exc:
+        logger.error("[db] reminder_load_pending: %s", exc)
+        return []
+
+
+async def reminder_mark_done(rem_id: int) -> None:
+    if not _pool:
+        return
+    try:
+        async with _pool.acquire() as conn:
+            await conn.execute(
+                "UPDATE assistant_reminders SET done = TRUE WHERE id = $1",
+                int(rem_id),
+            )
+    except Exception as exc:
+        logger.error("[db] reminder_mark_done(%d): %s", rem_id, exc)
+
+
+async def reminder_delete(rem_id: int) -> bool:
+    if not _pool:
+        return False
+    try:
+        async with _pool.acquire() as conn:
+            res = await conn.execute(
+                "DELETE FROM assistant_reminders WHERE id = $1",
+                int(rem_id),
+            )
+            return int(res.split()[-1]) > 0
+    except Exception as exc:
+        logger.error("[db] reminder_delete(%d): %s", rem_id, exc)
+        return False
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Stats  (used by !status and health endpoint)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -681,14 +845,18 @@ async def stats() -> dict:
         return result
     try:
         async with _pool.acquire() as conn:
-            conv_rows   = await conn.fetchval("SELECT COUNT(*) FROM conversations")
-            config_rows = await conn.fetchval("SELECT COUNT(*) FROM bot_config")
-            chat_rows   = await conn.fetchval("SELECT COUNT(*) FROM chat_history")
+            conv_rows         = await conn.fetchval("SELECT COUNT(*) FROM conversations")
+            config_rows       = await conn.fetchval("SELECT COUNT(*) FROM bot_config")
+            chat_rows         = await conn.fetchval("SELECT COUNT(*) FROM chat_history")
+            memory_rows       = await conn.fetchval("SELECT COUNT(*) FROM assistant_memories")
+            pending_reminders = await conn.fetchval("SELECT COUNT(*) FROM assistant_reminders WHERE done = FALSE")
         return {
             "ready":             True,
             "conv_rows":         conv_rows,
             "config_rows":       config_rows,
             "chat_history_rows": chat_rows,
+            "memory_rows":       memory_rows,
+            "pending_reminders": pending_reminders,
             "max_conv_rows":     _MAX_CONV_ROWS,
         }
     except Exception as exc:

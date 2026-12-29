@@ -1,13 +1,13 @@
 """
-Entry point for Discord AI Agent.
+Entry point for the Personal Discord AI Assistant.
 
 Startup sequence (Render Web Service or local):
   Start Command:  python db.py && python main.py
   (or `python main.py` alone to run in-memory without PostgreSQL)
 
-  1. Connect PostgreSQL (if DATABASE_URL set) and load persisted state + settings
-  2. Configure RAM file cache and start 24h /tmp inbound file cleanup loop
-  3. Start aiohttp HTTP health check server on 0.0.0.0:PORT (required by Render)
+  1. Start aiohttp HTTP health check server on 0.0.0.0:PORT (required by Render)
+  2. Connect PostgreSQL (if DATABASE_URL set), restore state, memories & reminders
+  3. Start reminder delivery loop & 24h /tmp inbound/voice temp file cleanup loop
   4. Connect Discord Gateway over WebSocket, register prefix + slash commands
 """
 from __future__ import annotations
@@ -21,14 +21,15 @@ from aiohttp import web
 from discord.ext import commands
 
 import agent
+import assistant
 import bot_identity
 import commands as bot_commands
 import db
 import file_cache
 import file_process
 import handlers
-import monitor_proxy
 import state
+import tools_voice
 from config import (
     COMMAND_PREFIX,
     DATABASE_URL,
@@ -56,6 +57,8 @@ logger = logging.getLogger(__name__)
 intents = discord.Intents.default()
 intents.message_content = True
 intents.members = True
+intents.voice_states = True
+intents.emojis_and_stickers = True
 
 bot = commands.Bot(
     command_prefix=COMMAND_PREFIX,
@@ -86,8 +89,8 @@ async def on_ready() -> None:
 
     await bot.change_presence(
         activity=discord.Activity(
-            type=discord.ActivityType.watching,
-            name=f"{COMMAND_PREFIX}help | AI Agent",
+            type=discord.ActivityType.listening,
+            name=f"{COMMAND_PREFIX}help | Personal AI",
         )
     )
 
@@ -150,6 +153,9 @@ async def run_health_server() -> web.AppRunner:
             "bot_user":   str(bot.user) if bot.user else "connecting...",
             "guilds":     len(bot.guilds) if bot.is_ready() else 0,
             "latency_ms": round(bot.latency * 1000, 1) if bot.is_ready() else None,
+            "voice":      tools_voice.active_voice_summary(bot),
+            "memories":   len(assistant.list_memories()),
+            "reminders":  len(assistant.list_reminders()),
             "db":         db_status,
             "db_env":     "SET" if DATABASE_URL else "NOT SET",
         }
@@ -187,7 +193,7 @@ async def run_bot() -> None:
     # 1. Start HTTP health check server first (Render expects open port quickly)
     runner = await run_health_server()
 
-    # 2. Connect PostgreSQL & restore state
+    # 2. Connect PostgreSQL & restore state, long-term memories & pending reminders
     if DATABASE_URL:
         logger.info("[startup] Connecting to database…")
         await db.init(DATABASE_URL, max_conv_rows=MAX_CONV_ROWS)
@@ -204,12 +210,13 @@ async def run_bot() -> None:
     else:
         logger.warning("[startup] DATABASE_URL not set — in-memory only.")
 
-    await monitor_proxy.init_settings()
+    await assistant.init()
 
-    # 3. Configure file cache & start inbound temp cleanup loop
+    # 3. Configure file cache & start background loops (reminders + temp cleanup)
     file_cache.configure(FILE_CACHE_MAX_MB)
     logger.info("[startup] File cache: %d MB limit", FILE_CACHE_MAX_MB)
-    cleanup_task = asyncio.create_task(file_process.start_cleanup_loop())
+    reminder_task = asyncio.create_task(assistant.start_reminder_loop(bot))
+    cleanup_task  = asyncio.create_task(file_process.start_cleanup_loop())
 
     # 4. Connect Discord over WebSocket
     try:
@@ -228,7 +235,9 @@ async def run_bot() -> None:
     except KeyboardInterrupt:
         logger.info("Bot stopped by user.")
     finally:
+        reminder_task.cancel()
         cleanup_task.cancel()
+        await tools_voice.cleanup_all(bot)
         await agent.close_session()
         await db.close()
         await runner.cleanup()

@@ -1,9 +1,9 @@
 """
-Discord event & UI interaction handlers:
-  - handle_message               : text + attachments (photo/file/audio/video) + stickers
-  - handle_message_edit          : update group context + monitor alerts on edits
+Discord event & UI interaction handlers for the Personal AI Assistant:
+  - handle_message               : text, voice messages, embeds, attachments, stickers, replied media, Discord message links
+  - handle_message_edit          : update channel history cache on edits
   - handle_member_event          : passive user directory learning (join/update/remove)
-  - handle_component_interaction : stateless button clicks (model, thinking, feed, monitor, follow-up)
+  - handle_component_interaction : stateless button clicks (model, thinking, follow-up)
 """
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ import asyncio
 import hashlib
 import logging
 import time as _time
-from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import discord
@@ -21,7 +20,6 @@ import bot_identity
 import config
 import file_process
 import group_context
-import monitor_proxy
 import state
 import utils
 from agent import build_system_prompt, generate_followup, run_agent
@@ -36,7 +34,6 @@ from config import (
     OWNER_ID,
 )
 from i18n import t
-from state import FeedEntry
 from tools_discord import DiscordContext, tool_status_text
 
 logger = logging.getLogger(__name__)
@@ -86,27 +83,17 @@ _MODEL_LABELS: dict[str, str] = {
 
 
 # ─────────────────────────────────────────────────────────────
-# Channel / Thread conversation key helper
+# Channel conversation key helper (every Discord channel & thread has a unique ID)
 # ─────────────────────────────────────────────────────────────
 
-def channel_conv_info(channel, user_id: int) -> tuple[str, int, Optional[int], bool]:
+def channel_conv_info(channel, user_id: int) -> tuple[str, int, bool]:
     """
-    Compute (conv_id, scope_chat_id, thread_id, is_private) consistently across
-    handlers.py and commands.py.
+    Compute (conv_id, channel_id, is_private) consistently across handlers.py and commands.py.
+    Discord gives every text channel and thread its own unique snowflake channel.id.
     """
     is_private = isinstance(channel, discord.DMChannel)
-    if is_private:
-        cid = state.conv_id(channel.id, user_id, None, True, False)
-        return cid, channel.id, None, True
-
-    if isinstance(channel, discord.Thread):
-        parent_id = channel.parent_id or channel.id
-        thread_id = channel.id
-        cid = state.conv_id(parent_id, user_id, thread_id, False, state.topic_mode(parent_id))
-        return cid, parent_id, thread_id, False
-
-    cid = state.conv_id(channel.id, user_id, None, False, False)
-    return cid, channel.id, None, False
+    cid = state.conv_id(channel.id, user_id, is_private)
+    return cid, channel.id, is_private
 
 
 def channel_conv_id(channel, user_id: int) -> str:
@@ -114,7 +101,7 @@ def channel_conv_id(channel, user_id: int) -> str:
 
 
 # ─────────────────────────────────────────────────────────────
-# Text & media extraction
+# Text, Embed, Voice-Message, Sticker & Media extraction
 # ─────────────────────────────────────────────────────────────
 
 def _fmt_size(size_bytes: Optional[int]) -> str:
@@ -128,18 +115,33 @@ def _fmt_size(size_bytes: Optional[int]) -> str:
 
 
 def _extract_text(msg: discord.Message, bot_id: int) -> Optional[str]:
-    """Extract text + attachment/sticker/forward metadata from any Discord message."""
+    """Extract text, voice-message hint, embeds, attachments, stickers & forwards."""
     parts: list[str] = []
     content = utils.strip_bot_mention(msg.content or "", bot_id)
     if content:
         parts.append(content)
+
+    # Native Discord Voice Message detection (IS_VOICE_MESSAGE flag)
+    if getattr(getattr(msg, "flags", None), "voice", False):
+        parts.append("[🎤 Discord Voice Message from Owner — listen to the attached audio and respond directly]")
 
     # Forwarded snapshots (discord.py 2.5+)
     for sn in (getattr(msg, "message_snapshots", None) or []):
         sc = (getattr(sn, "content", "") or "").strip()
         if sc:
             parts.append(f"[↪️ forwarded]: {sc}")
+        for emb in (getattr(sn, "embeds", None) or []):
+            et = utils.format_embed_text(emb)
+            if et:
+                parts.append(f"[↪️ forwarded embed]\n{et}")
 
+    # Rich embeds on this message
+    for emb in (msg.embeds or []):
+        et = utils.format_embed_text(emb)
+        if et:
+            parts.append(f"[📦 Embed]\n{et}")
+
+    # Attachments
     for att in (msg.attachments or []):
         ct = (att.content_type or "").lower()
         sz = _fmt_size(att.size)
@@ -152,19 +154,28 @@ def _extract_text(msg: discord.Message, bot_id: int) -> Optional[str]:
         else:
             parts.append(f"[📎 file: {att.filename} ({sz}) — url: {att.url}]")
 
+    # Stickers (include format + URL so AI knows full metadata)
     for st in (msg.stickers or []):
-        parts.append(f"[🎭 sticker: {st.name} — id: {st.id}]")
+        fmt = getattr(st.format, "name", str(st.format))
+        parts.append(f"[🎭 sticker: {st.name} (id={st.id}, format={fmt}, url={st.url})]")
 
     merged = "\n".join(parts).strip()
     return merged or None
 
 
-async def _extract_media(msg: discord.Message, lang: str = "en") -> tuple[list[dict], Optional[str]]:
-    """Download & inspect all Discord attachments on `msg` for Gemini."""
+async def _extract_media(
+    msg:       discord.Message,
+    lang:      str = "en",
+    max_items: int = 10,
+) -> tuple[list[dict], Optional[str]]:
+    """Download & inspect Discord attachments and visual stickers on `msg` for Gemini."""
     media_parts: list[dict] = []
     extra_texts: list[str]  = []
+    count = 0
 
     for att in (msg.attachments or []):
+        if count >= max_items:
+            break
         try:
             result = await file_process.process_incoming_attachment(att, lang)
         except Exception as e:
@@ -172,12 +183,81 @@ async def _extract_media(msg: discord.Message, lang: str = "en") -> tuple[list[d
             continue
         if result.media_part:
             media_parts.append(result.media_part)
+            count += 1
         if result.extra_text:
             header = t("file.content_header", lang, filename=att.filename)
             extra_texts.append(f"{header}\n{result.extra_text}")
+            count += 1
+
+    for st in (msg.stickers or []):
+        if count >= max_items:
+            break
+        try:
+            result = await file_process.process_incoming_sticker(st)
+        except Exception as e:
+            logger.warning("[_extract_media] process_incoming_sticker failed (%s): %s", st.name, e)
+            continue
+        if result.media_part:
+            media_parts.append(result.media_part)
+            count += 1
 
     extra_text = "\n\n".join(extra_texts) if extra_texts else None
     return media_parts, extra_text
+
+
+async def _resolve_linked_messages(
+    bot:  discord.Client,
+    text: str,
+    lang: str,
+) -> tuple[str, list[dict]]:
+    """
+    Auto-resolve up to 3 Discord message links pasted in Owner's prompt,
+    including content, embeds, and up to 2 media/sticker parts per linked message.
+    """
+    links = utils.extract_message_links(text or "")[:3]
+    if not links:
+        return "", []
+
+    blocks: list[str] = []
+    media_parts: list[dict] = []
+
+    for _gid, cid, mid in links:
+        try:
+            ch = bot.get_channel(cid) or await bot.fetch_channel(cid)
+            if ch is None or not hasattr(ch, "fetch_message"):
+                continue
+            linked = await ch.fetch_message(mid)
+            author = linked.author
+            aname = getattr(author, "display_name", None) or getattr(author, "name", "User")
+            ch_name = getattr(ch, "name", None) or f"DM-{cid}"
+
+            body_bits: list[str] = []
+            if linked.content:
+                body_bits.append(linked.content[:1500])
+            for emb in (linked.embeds or []):
+                et = utils.format_embed_text(emb)
+                if et:
+                    body_bits.append(f"[Embed]\n{et[:800]}")
+            for att in (linked.attachments or []):
+                body_bits.append(f"[Attachment: {att.filename} ({att.url})]")
+            for st in (linked.stickers or []):
+                body_bits.append(f"[Sticker: {st.name}]")
+
+            body = "\n".join(body_bits).strip() or "(empty message)"
+            blocks.append(
+                f"[Referenced Discord Message Link: {linked.jump_url} | #{ch_name} | "
+                f"{aname} (user_id={author.id})]\n{body}"
+            )
+
+            lm, lextra = await _extract_media(linked, lang, max_items=2)
+            if lm:
+                media_parts.extend(lm)
+            if lextra:
+                blocks.append(lextra)
+        except Exception as e:
+            logger.debug("[_resolve_linked_messages] failed %s/%s: %s", cid, mid, e)
+
+    return ("\n\n".join(blocks) if blocks else ""), media_parts
 
 
 # ─────────────────────────────────────────────────────────────
@@ -205,7 +285,6 @@ async def _send_chunks(
             msg = await channel.send(**kwargs)
             sent.append(msg)
         except discord.HTTPException as e:
-            # Retry without reference (e.g. referenced message was deleted)
             logger.warning("send_chunks retry without ref (%s)", e)
             try:
                 kwargs = {"content": chunk}
@@ -259,7 +338,7 @@ async def _process(
     media_parts: Optional[list[dict]] = None,
     orig_msg:    Optional[discord.Message] = None,
 ) -> None:
-    cid, _scope_id, thread_id, is_private = channel_conv_info(channel, user_id)
+    cid, _chan_id, is_private = channel_conv_info(channel, user_id)
     cfg         = state.get_cfg(cid)
     lang        = cfg.get("lang", DEFAULT_LANG)
     model_pref  = cfg.get("model")
@@ -273,7 +352,7 @@ async def _process(
         guild_id     = guild.id if guild else None,
         user_id      = user_id,
         message_id   = message_id,
-        thread_id    = thread_id,
+        is_thread    = isinstance(channel, discord.Thread),
         channel_name = getattr(channel, "name", "") or "",
         guild_name   = guild.name if guild else "",
         user_name    = user_name,
@@ -446,27 +525,20 @@ async def handle_message(bot: commands.Bot, msg: discord.Message) -> None:
     for u in (msg.mentions or []):
         state.remember_user(u.id, u.name, getattr(u, "display_name", u.name))
 
-    # ── [DM MONITOR] Non-owner DMs bot → push to Owner DM ─────
+    # ── Ignore DMs from non-owners ────────────────────────────
     if is_private and not is_owner:
-        state._fire(monitor_proxy.push_dm_monitor(bot, msg, edited=False))
         return
 
-    # ── [GROUP CONTEXT] Record every guild channel message ────
+    # ── [CHANNEL CONTEXT] Record every guild channel message ──
     if not is_private:
         await group_context.record_incoming(msg)
 
-    # ── [MONITOR] Push target channel messages to Owner DM ────
-    if not is_private and not is_owner:
-        state._fire(monitor_proxy.push_group_monitor(bot, msg, edited=False))
-
-    # ── Prefix commands (processed BEFORE proxy/AI!) ──────────
+    # ── Prefix commands (Owner-only) ──────────────────────────
     raw_content = (msg.content or "").strip()
     if COMMAND_PREFIX and raw_content.startswith(COMMAND_PREFIX):
         if is_owner:
             await bot.process_commands(msg)
             return
-        # Non-owner messages starting with prefix are not commands for them;
-        # fall through so guild context & feed buffer still record them.
 
     # Ignore other bots for AI triggers (still recorded in group_context above)
     if author.bot and not is_owner:
@@ -474,50 +546,14 @@ async def handle_message(bot: commands.Bot, msg: discord.Message) -> None:
 
     bot_id = bot.user.id if bot.user else 0
 
-    # ── Non-owner: store context + feed buffer, NEVER reply ───
+    # ── Non-owner: store context only, NEVER reply ────────────
     if not is_owner:
         text = _extract_text(msg, bot_id)
         if text is not None and not is_private and config.GROUP_CONTEXT_ENABLED:
             cid = channel_conv_id(channel, author.id)
             user_name = getattr(author, "display_name", author.name)
             state.push_context(cid, user_name, text)
-            username = f"@{author.name}" if author.name else ""
-            dt = msg.created_at.astimezone(timezone.utc) if msg.created_at else datetime.now(timezone.utc)
-            state.feed_push(FeedEntry(
-                chat_id   = channel.id,
-                guild_id  = msg.guild.id if msg.guild else 0,
-                msg_id    = msg.id,
-                date      = dt,
-                user_id   = author.id,
-                user_name = user_name,
-                username  = username,
-                text      = text,
-            ))
         return
-
-    # ── Owner: check pending feed reply fallback (DM) ─────────
-    if msg.reference and msg.reference.message_id:
-        pending = state.feed_reply_pop(channel.id, msg.reference.message_id)
-        if pending is not None:
-            _cid  = channel_conv_id(channel, author.id)
-            _lang = state.get_lang(_cid)
-            reply_text = (msg.content or "").strip()
-            if reply_text:
-                try:
-                    target_ch = bot.get_channel(pending["group_chat_id"]) or await bot.fetch_channel(pending["group_chat_id"])
-                    ref = target_ch.get_partial_message(pending["target_msg_id"])
-                    await target_ch.send(reply_text[:2000], reference=ref)
-                    await msg.reply(t("feed.reply.sent", _lang, msg_id=pending["target_msg_id"]))
-                except Exception as e:
-                    await msg.reply(t("feed.reply.fail", _lang, err=e))
-            else:
-                await msg.reply(t("feed.reply.empty", _lang))
-            return
-
-    # ── Owner DM Proxy Relay ──────────────────────────────────
-    if is_private:
-        if await monitor_proxy.handle_proxy_relay(bot, msg):
-            return
 
     # ── Owner trigger detection ───────────────────────────────
     replied_msg = await _resolve_replied_message(msg) if msg.reference else None
@@ -532,7 +568,8 @@ async def handle_message(bot: commands.Bot, msg: discord.Message) -> None:
     text = _extract_text(msg, bot_id)
     if text is None:
         if should_respond and is_mentioned:
-            await msg.reply("Sếp cần gì ạ? 👂" if state.get_lang(channel_conv_id(channel, author.id)) == "vi" else "How can I help? 👂")
+            lang = state.get_lang(channel_conv_id(channel, author.id))
+            await msg.reply("Mình nghe đây, bạn cần giúp gì nào? 👂" if lang == "vi" else "I'm here! How can I help? 👂")
         return
 
     user_name = getattr(author, "display_name", author.name)
@@ -546,19 +583,50 @@ async def handle_message(bot: commands.Bot, msg: discord.Message) -> None:
     if not should_respond:
         return
 
-    # ── Prefix with replied-to message metadata ───────────────
+    lang_for_media = state.get_lang(channel_conv_id(channel, author.id))
+    media_parts: list[dict] = []
+
+    # ── Replied-to message metadata + embeds + media ──────────
     if replied_msg is not None:
         ru = replied_msg.author
-        rtext = (replied_msg.content or "")[:500]
-        who = f"{getattr(ru, 'display_name', ru.name)} (user_id={ru.id}" + (f", @{ru.name}" if ru.name else "") + ")"
-        snippet = f': "{rtext}"' if rtext else " (non-text message)"
-        text = f"[Reply to {who}{snippet}]\n{text}"
+        who = (
+            f"{getattr(ru, 'display_name', ru.name)} "
+            f"(user_id={ru.id}" + (f", @{ru.name}" if ru.name else "") + ")"
+        )
+        rep_bits: list[str] = []
+        if replied_msg.content:
+            rep_bits.append(replied_msg.content[:800])
+        for emb in (replied_msg.embeds or []):
+            et = utils.format_embed_text(emb)
+            if et:
+                rep_bits.append(f"[Embed]\n{et[:600]}")
+        rep_summary = "\n".join(rep_bits).strip() or "(non-text message)"
+        text = (
+            f"[Reply to {who} | msg_id={replied_msg.id} | {replied_msg.jump_url}]\n"
+            f"{rep_summary}\n"
+            f"---\n{text}"
+        )
 
-    # ── Download & process inbound attachments for Gemini ─────
-    lang_for_media = state.get_lang(channel_conv_id(channel, author.id))
-    media_parts, extra_text = await _extract_media(msg, lang_for_media)
-    if extra_text:
-        text = f"{text}\n\n{extra_text}"
+        # Also extract attachments/stickers from the replied message so "dịch ảnh này" works!
+        rep_media, rep_extra = await _extract_media(replied_msg, lang_for_media, max_items=3)
+        if rep_media:
+            media_parts.extend(rep_media)
+        if rep_extra:
+            text = f"{text}\n\n{rep_extra}"
+
+    # ── Auto-resolve pasted Discord message links ─────────────
+    link_block, link_media = await _resolve_linked_messages(bot, msg.content or "", lang_for_media)
+    if link_block:
+        text = f"{text}\n\n{link_block}"
+    if link_media:
+        media_parts.extend(link_media)
+
+    # ── Download & process inbound attachments + stickers ─────
+    own_media, own_extra = await _extract_media(msg, lang_for_media, max_items=10)
+    if own_media:
+        media_parts.extend(own_media)
+    if own_extra:
+        text = f"{text}\n\n{own_extra}"
 
     accu_key = _build_accu_key(channel.id, author.id)
     state.pending_texts[accu_key].append(text)
@@ -587,67 +655,17 @@ async def handle_message_edit(bot: discord.Client, before: discord.Message,
         return
     if bot_identity.is_self_user(after.author):
         return
-    # Ignore Discord auto-embed unfurl edits where content didn't change
     if before.content == after.content and len(before.attachments) == len(after.attachments):
         return
-
     if isinstance(after.channel, discord.DMChannel):
-        if after.author.id != OWNER_ID:
-            state._fire(monitor_proxy.push_dm_monitor(bot, after, edited=True))
         return
-
     await group_context.record_incoming(after)
-    if after.author.id != OWNER_ID:
-        state._fire(monitor_proxy.push_group_monitor(bot, after, edited=True))
 
 
 async def handle_member_event(member: discord.Member) -> None:
     """Passively learn member id/username/display_name on join/update/remove."""
     if member:
         state.remember_user(member.id, member.name, member.display_name)
-
-
-# ─────────────────────────────────────────────────────────────
-# Discord Modal for Feed / Monitor Reply button
-# ─────────────────────────────────────────────────────────────
-
-class FeedReplyModal(discord.ui.Modal):
-    def __init__(self, bot: discord.Client, target_channel_id: int,
-                 target_msg_id: int, lang: str = DEFAULT_LANG):
-        title = t("feed.reply.modal_title", lang, msg_id=target_msg_id)[:45]
-        super().__init__(title=title)
-        self.bot = bot
-        self.target_channel_id = target_channel_id
-        self.target_msg_id = target_msg_id
-        self.lang = lang
-        self.reply_input = discord.ui.TextInput(
-            label=t("feed.reply.modal_label", lang)[:45],
-            style=discord.TextStyle.paragraph,
-            placeholder=t("feed.reply.placeholder", lang)[:100],
-            required=True,
-            max_length=2000,
-        )
-        self.add_item(self.reply_input)
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        text = (self.reply_input.value or "").strip()
-        if not text:
-            await interaction.response.send_message(t("feed.reply.empty", self.lang), ephemeral=True)
-            return
-        try:
-            ch = self.bot.get_channel(self.target_channel_id) or await self.bot.fetch_channel(self.target_channel_id)
-            ref = ch.get_partial_message(self.target_msg_id)
-            sent = await ch.send(text[:2000], reference=ref)
-            group_context.record_sent(sent, self.bot.user.name if self.bot.user else "")
-            await interaction.response.send_message(
-                t("feed.reply.sent", self.lang, msg_id=self.target_msg_id),
-                ephemeral=True,
-            )
-        except Exception as e:
-            await interaction.response.send_message(
-                t("feed.reply.fail", self.lang, err=e),
-                ephemeral=True,
-            )
 
 
 # ─────────────────────────────────────────────────────────────
@@ -659,7 +677,7 @@ async def handle_component_interaction(bot: discord.Client,
     if interaction.type != discord.InteractionType.component:
         return
     data = (interaction.data or {}).get("custom_id", "")
-    if not data or not data.startswith(("setmodel:", "thinking:", "fd:", "mon:", "fu:")):
+    if not data or not data.startswith(("setmodel:", "thinking:", "fu:")):
         return
 
     channel = interaction.channel
@@ -706,11 +724,6 @@ async def handle_component_interaction(bot: discord.Client,
                 pass
         return
 
-    # ── Feed & Monitor actions ────────────────────────────────
-    if data.startswith(("fd:", "mon:")):
-        await _handle_feed_action(bot, interaction, data, lang)
-        return
-
     # ── Follow-up questions ───────────────────────────────────
     if data.startswith("fu:"):
         parts = data.split(":", 2)
@@ -748,111 +761,3 @@ async def handle_component_interaction(bot: discord.Client,
         asyncio.create_task(
             _process(bot, channel, user.id, q_msg_id, user_name, question)
         )
-
-
-# ─────────────────────────────────────────────────────────────
-# Feed / Monitor button action dispatcher
-# custom_id format: "(fd|mon):{action}:{channel_id}:{msg_id_or_user_id}"
-# ─────────────────────────────────────────────────────────────
-
-async def _handle_feed_action(
-    bot:         discord.Client,
-    interaction: discord.Interaction,
-    data:        str,
-    lang:        str = DEFAULT_LANG,
-) -> None:
-    parts = data.split(":")
-    if len(parts) != 4:
-        await interaction.response.send_message(t("toast.invalid_data", lang), ephemeral=True)
-        return
-
-    _, action, raw_cid, raw_id = parts
-    try:
-        channel_id = int(raw_cid)
-        tgt_id     = int(raw_id)
-    except ValueError:
-        await interaction.response.send_message(t("toast.invalid_id", lang), ephemeral=True)
-        return
-
-    # Reply opens a native Discord Modal immediately!
-    if action == "rep":
-        await interaction.response.send_modal(FeedReplyModal(bot, channel_id, tgt_id, lang))
-        return
-
-    try:
-        ch = bot.get_channel(channel_id) or await bot.fetch_channel(channel_id)
-    except Exception as e:
-        await interaction.response.send_message(f"❌ {e}", ephemeral=True)
-        return
-
-    guild = getattr(ch, "guild", None)
-
-    if action == "del":
-        try:
-            await ch.get_partial_message(tgt_id).delete()
-            await interaction.response.send_message(t("toast.deleted", lang), ephemeral=True)
-            if interaction.message:
-                try:
-                    await interaction.message.edit(view=None)
-                except Exception:
-                    pass
-        except Exception as e:
-            await interaction.response.send_message(f"❌ {e}", ephemeral=True)
-
-    elif action == "pin":
-        try:
-            msg = await ch.fetch_message(tgt_id)
-            await msg.pin(reason="Feed/Monitor action by owner")
-            await interaction.response.send_message(t("toast.pinned", lang), ephemeral=True)
-        except Exception as e:
-            await interaction.response.send_message(f"❌ {e}", ephemeral=True)
-
-    elif action == "warn":
-        scope_id = guild.id if guild else channel_id
-        count = state.warn_add(scope_id, tgt_id)
-        max_w = state.get_max_warns()
-        msg_text = t("feed.warn.msg", lang, uid=tgt_id, count=count, max=max_w)
-        if count >= max_w and guild is not None:
-            try:
-                await guild.ban(discord.Object(id=tgt_id), reason=f"Auto-ban ({max_w} warnings)")
-                state.warn_reset(scope_id, tgt_id)
-                msg_text += t("feed.warn.banned", lang)
-            except Exception as e:
-                msg_text += t("feed.warn.ban_fail", lang, err=e)
-        await interaction.response.send_message(f"⚠️ {count}/{max_w}", ephemeral=True)
-        try:
-            await ch.send(msg_text)
-        except Exception:
-            pass
-
-    elif action == "mute":
-        if guild is None:
-            await interaction.response.send_message(t("tools.no_guild", lang), ephemeral=True)
-            return
-        try:
-            member = guild.get_member(tgt_id) or await guild.fetch_member(tgt_id)
-            until = datetime.now(timezone.utc) + timedelta(hours=1)
-            await member.timeout(until, reason="Feed/Monitor 1h timeout by owner")
-            await interaction.response.send_message("🔇 Timed out 1h.", ephemeral=True)
-            await ch.send(t("feed.mute.msg", lang, uid=tgt_id))
-        except Exception as e:
-            await interaction.response.send_message(f"❌ {e}", ephemeral=True)
-
-    elif action == "ban":
-        if guild is None:
-            await interaction.response.send_message(t("tools.no_guild", lang), ephemeral=True)
-            return
-        try:
-            await guild.ban(discord.Object(id=tgt_id), reason="Feed/Monitor ban by owner")
-            await interaction.response.send_message("🚫 Banned.", ephemeral=True)
-            await ch.send(t("feed.ban.msg", lang, uid=tgt_id))
-            if interaction.message:
-                try:
-                    await interaction.message.edit(view=None)
-                except Exception:
-                    pass
-        except Exception as e:
-            await interaction.response.send_message(f"❌ {e}", ephemeral=True)
-
-    else:
-        await interaction.response.send_message(t("toast.unknown_action", lang), ephemeral=True)

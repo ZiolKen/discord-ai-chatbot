@@ -1,19 +1,22 @@
 """
-file_process.py — Download & process user-uploaded Discord attachments (INBOUND).
+file_process.py — Download & process user-uploaded Discord attachments & stickers (INBOUND).
 
 Flow per attachment:
   1. attachment.save(path) → saved flat in system temp dir with prefix
      "dcbot_incoming_" (kept for 24h for debugging, auto-swept hourly).
   2. If MIME is natively supported by Gemini (image/audio/video/PDF) → base64
-     inlineData part sent directly to Gemini.
+     inlineData part sent directly to Gemini. GIF images are converted to
+     frame-0 PNG via Pillow so Gemini can inspect them visually.
   3. .docx / .xlsx / .pptx → extracted text via python-docx / openpyxl / python-pptx.
   4. Plain text / source code → read as UTF-8 text (truncated to MAX_TEXT_CHARS).
-  5. Unsupported or oversized → fallback to metadata only.
+  5. PNG/APNG/GIF Discord stickers → downloaded & converted to inlineData PNG.
+  6. Unsupported or oversized → fallback to metadata only.
 """
 from __future__ import annotations
 
 import asyncio
 import base64
+import io
 import logging
 import mimetypes
 import os
@@ -23,6 +26,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Optional
 
+import aiohttp
 import discord
 
 from config import MAX_MEDIA_MB
@@ -32,6 +36,8 @@ logger = logging.getLogger(__name__)
 
 TMP_DIR = tempfile.gettempdir()
 FILENAME_PREFIX = "dcbot_incoming_"
+VOICE_TEMP_PREFIX = "dcbot_voice_"
+_CLEANUP_PREFIXES = (FILENAME_PREFIX, VOICE_TEMP_PREFIX)
 MAX_MEDIA_BYTES = MAX_MEDIA_MB * 1024 * 1024
 
 FILE_RETENTION_SECONDS = 24 * 60 * 60          # 24h
@@ -71,6 +77,21 @@ def _guess_mime(filename: str, dc_mime: Optional[str]) -> str:
     return (guessed or "application/octet-stream").lower()
 
 
+def _gif_to_png_bytes(data: bytes) -> Optional[bytes]:
+    """Convert GIF/APNG bytes (frame 0) into static PNG bytes for Gemini Vision."""
+    try:
+        from PIL import Image
+        with Image.open(io.BytesIO(data)) as img:
+            img.seek(0)
+            frame = img.convert("RGBA")
+            out = io.BytesIO()
+            frame.save(out, format="PNG", optimize=True)
+            return out.getvalue()
+    except Exception as e:
+        logger.debug("[file_process] _gif_to_png_bytes failed: %s", e)
+        return None
+
+
 async def _download_attachment(attachment: discord.Attachment) -> Optional[str]:
     real_size = attachment.size or 0
     if real_size > MAX_MEDIA_BYTES:
@@ -91,7 +112,7 @@ async def _download_attachment(attachment: discord.Attachment) -> Optional[str]:
 
 
 def _sweep_expired_once(now: Optional[float] = None) -> int:
-    """Sweep TMP_DIR once and delete only FILENAME_PREFIX files older than 24h."""
+    """Sweep TMP_DIR once and delete only bot-owned temp files older than 24h."""
     now = now if now is not None else time.time()
     removed = 0
     try:
@@ -103,7 +124,7 @@ def _sweep_expired_once(now: Optional[float] = None) -> int:
     with entries:
         for entry in entries:
             try:
-                if not entry.name.startswith(FILENAME_PREFIX):
+                if not entry.name.startswith(_CLEANUP_PREFIXES):
                     continue
                 if not entry.is_file():
                     continue
@@ -121,7 +142,7 @@ def _sweep_expired_once(now: Optional[float] = None) -> int:
 
 
 async def start_cleanup_loop(interval_seconds: int = CLEANUP_SWEEP_INTERVAL_SECONDS) -> None:
-    """Background task: periodically delete expired inbound temp files."""
+    """Background task: periodically delete expired inbound & voice temp files."""
     logger.info(
         "[file_process] Cleanup loop started — interval=%ds, retention=%ds (~%.0fh).",
         interval_seconds, FILE_RETENTION_SECONDS, FILE_RETENTION_SECONDS / 3600,
@@ -243,6 +264,15 @@ async def process_incoming_attachment(
         b64 = base64.b64encode(data).decode("ascii")
         return FileResult(media_part={"inlineData": {"mimeType": mime, "data": b64}})
 
+    if mime == "image/gif" or ext == ".gif":
+        with open(path, "rb") as f:
+            raw = f.read()
+        png_bytes = _gif_to_png_bytes(raw)
+        if png_bytes:
+            b64 = base64.b64encode(png_bytes).decode("ascii")
+            return FileResult(media_part={"inlineData": {"mimeType": "image/png", "data": b64}})
+        return FileResult()
+
     if ext == ".docx":
         text = _extract_docx(path, lang)
         return FileResult(extra_text=text) if text else FileResult()
@@ -260,3 +290,47 @@ async def process_incoming_attachment(
         return FileResult(extra_text=text) if text else FileResult()
 
     return FileResult()
+
+
+async def process_incoming_sticker(sticker: discord.StickerItem) -> FileResult:
+    """Fetch a Discord PNG/APNG/GIF sticker image so Gemini can inspect it visually."""
+    fmt_name = str(getattr(sticker, "format", "")).lower()
+    if "lottie" in fmt_name:
+        return FileResult()
+    url = getattr(sticker, "url", "") or ""
+    if not url:
+        return FileResult()
+
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as sess:
+            async with sess.get(url) as resp:
+                if resp.status != 200:
+                    return FileResult()
+                cl = resp.headers.get("Content-Length")
+                if cl and cl.isdigit() and int(cl) > 5 * 1024 * 1024:
+                    return FileResult()
+                data = await resp.read()
+                if len(data) > 5 * 1024 * 1024:
+                    return FileResult()
+                ct = (resp.content_type or "").split(";")[0].strip().lower()
+    except Exception as e:
+        logger.debug("[file_process] sticker fetch failed (%s): %s", getattr(sticker, "name", "?"), e)
+        return FileResult()
+
+    if ct == "image/gif" or "gif" in fmt_name or url.lower().endswith(".gif"):
+        png_bytes = _gif_to_png_bytes(data)
+        if not png_bytes:
+            return FileResult()
+        data = png_bytes
+        mime = "image/png"
+    elif ct in ("image/png", "image/webp", "image/jpeg"):
+        mime = ct
+    else:
+        png_bytes = _gif_to_png_bytes(data)
+        if not png_bytes:
+            return FileResult()
+        data = png_bytes
+        mime = "image/png"
+
+    b64 = base64.b64encode(data).decode("ascii")
+    return FileResult(media_part={"inlineData": {"mimeType": mime, "data": b64}})

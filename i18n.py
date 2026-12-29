@@ -1,10 +1,8 @@
 """
-i18n.py — UI string tables for EN_US and VI_VN (Discord Markdown format).
+i18n.py — Bilingual UI string tables for EN_US and VI_VN (Discord Markdown format).
 
-Usage:
-    from i18n import t
-    await ctx.reply(t("reset.done", lang))
-    await ctx.reply(t("warn.added", lang, uid=uid, count=2, max=3))
+Tailored for a Discord-native Personal AI Assistant (Voice, Embeds, Emojis,
+Stickers, Message Links, Long-Term Memory, Reminders, Channel Summaries).
 """
 
 from __future__ import annotations
@@ -22,48 +20,31 @@ _T: dict[str, dict[str, str]] = {
     # ═══════════════════════════════════════════════════════════════════════
     "en": {
 
-        # !start / /start
-        "start": (
-            "🤖 **AI Agent Discord**\n\n"
-            "Use `!help` or `/help` to see all commands.\n"
-            "*(Tip: prefix commands `!cmd` also support Discord Reply for moderation & purge!)*"
+        # !start
+        "start.title": "🤖 Personal Discord AI Assistant",
+        "start.desc": (
+            "Your personal Gemini-powered assistant on Discord — with **Voice & Neural TTS**, "
+            "**Rich Embeds**, **Custom Emojis & Stickers**, **Message Link Reader**, "
+            "**Long-Term Memory**, **Reminders**, **Web Search**, and **Python execution**.\n\n"
+            "Use `!help` or `/help` to view all commands, or just chat naturally!"
         ),
 
         # !help
-        "help.title":          "📖 **Available Commands** (`!cmd` or `/cmd`)",
-        "help.mod":            "🛡️ Moderation",
-        "help.del":            "`!del [id]` — Delete a message (reply or ID)",
-        "help.pin":            "`!pin [id]` — Pin the replied message (or ID)",
-        "help.ban":            "`!ban [@u] [reason]` — Ban user",
-        "help.unban":          "`!unban @u|id` — Unban user",
-        "help.kick":           "`!kick [@u] [reason]` — Kick user",
-        "help.mute":           "`!mute [@u] <time>` — Timeout (5m 2h 1d 1w, max 28d)",
-        "help.unmute":         "`!unmute @u` — Remove timeout",
-        "help.addadmin":       "`!addadmin [@u] [flags]` — Grant admin/mod role",
-        "help.addadmin.flags": "   Flags: `del pin inv restrict topics promote info video title:RoleName full` (**full**=Administrator)",
-        "help.rmadmin":        "`!rmadmin @u` — Remove admin/mod roles",
-        "help.warn":           "`!warn [@u] [reason]` — Warn user (auto-ban at max)",
-        "help.warns":          "`!warns [@u]` — View warn count",
-        "help.resetwarns":     "`!resetwarns @u` — Reset warns",
-        "help.feed":           "`!feed [channel_id] [n]` — Last n messages (default 5); pass channel_id in DM",
-        "help.ai":             "💬 AI Conversation",
-        "help.reset":          "`!reset` — Clear chat history",
-        "help.sysreset":       "`!sysreset` — Clear ALL history",
-        "help.model":          "`!model` — Select AI model",
-        "help.plugins":        "`!plugins [on|off]` — Toggle plugins",
-        "help.topic":          "`!topic [on|off]` — Thread isolation mode",
-        "help.status":         "`!status` — Bot status",
-        "help.lang":           "`!lang [en|vi]` — Switch language",
-        "help.models.title":   "📋 Models",
+        "help.title":          "📖 Personal Assistant Commands (`!cmd` or `/cmd`)",
+        "help.sec.assistant":  "🧠 Personal Assistant",
+        "help.sec.voice":      "🔊 Discord Voice & Audio",
+        "help.sec.utils":      "🧹 Message Utilities",
+        "help.sec.ai":         "⚙️ AI & Settings",
+        "help.models.title":   "📋 Available Models",
 
         # !reset
-        "reset.done":    "🗑️ Conversation history cleared.",
-        "sysreset.done": "🗑️ **All** conversation history cleared.",
+        "reset.done":    "🗑️ Conversation history cleared for this channel *(long-term memories kept)*.",
+        "sysreset.done": "🗑️ **All** conversation histories cleared *(long-term memories kept)*.",
 
         # !model
         "model.current":       "🤖 Current model: `{model}`\n\nSelect model:",
         "model.switched":      "✅ Switched to **{label}**",
-        "model.fallback_note": "⚠️ Configured as **{configured}**, but the last reply actually came from **{actual}** (auto fallback — quota/rate-limit).",
+        "model.fallback_note": "⚠️ Configured as **{configured}**, but the last reply came from **{actual}** (auto fallback — quota/rate-limit).",
 
         # !plugins
         "plugins.status":   "🔌 Plugins: {state}\nUse `!plugins on` or `!plugins off`.",
@@ -73,126 +54,50 @@ _T: dict[str, dict[str, str]] = {
         "plugins.enabled":  "✅ Enabled",
         "plugins.disabled": "❌ Disabled",
 
-        # !topic
-        "topic.group_only": "❌ Thread/Topic Mode only works in server channels.",
-        "topic.status":     "🏷️ Thread Isolation Mode: {state}\nUse `!topic on` or `!topic off`.",
-        "topic.on":         "🏷️ Thread Isolation Mode: ✅ Enabled",
-        "topic.off":        "🏷️ Thread Isolation Mode: ❌ Disabled",
-        "topic.usage":      "Use `!topic on` or `!topic off`.",
-
         # !lang
         "lang.current": "🌐 Language: {name}\n\nAvailable:\n{list}\n\nUse `!lang en` or `!lang vi`.",
         "lang.set":     "✅ Language set to **{name}**.",
         "lang.invalid": "❌ Unknown language. Available: {list}",
 
         # !status
-        "status.title":          "📊 **Status**",
-        "status.conv":           "🆔 Conv",
+        "status.title":          "📊 Personal Assistant Status",
+        "status.conv":           "🆔 Channel Conv",
         "status.history":        "📝 History",
         "status.msgs":           "{n} messages",
         "status.model":          "🤖 Model",
-        "status.model_fallback": "🤖 Model     : **{actual}** *(configured: {configured} — auto fallback active)*",
+        "status.model_fallback": "**{actual}** *(configured: {configured} — auto fallback)*",
         "status.plugins":        "🔌 Plugins",
         "status.followup":       "💬 Follow-up",
-        "status.topic":          "🏷️ Thread Mode",
-        "status.feed":           "📋 Feed buffer",
-        "status.msgs_unit":      "messages",
-        "status.db.ok":          "\n\n🗄️ **PostgreSQL**\n   {rows:,} / {max_rows:,}  ({pct}%)\n   `[{bar}]`",
-        "status.db.err":         "\n\n🗄️ PostgreSQL: ❌ `{err}`",
-        "status.db.off":         "\n\n🗄️ PostgreSQL: ⚠️ In-memory only",
+        "status.db.ok":          "{rows:,} / {max_rows:,} ({pct}%)\n`[{bar}]`",
+        "status.db.err":         "❌ `{err}`",
+        "status.db.off":         "⚠️ In-memory only",
 
-        # Moderation
-        "need.guild":     "❌ This command only works in a server channel.",
-        "need.target":    "❌ Reply to a message, mention `@user`, provide a numeric user ID, or username.",
-        "need.reply":     "❌ Reply to the message to delete or provide a message ID.",
-        "need.reply.pin": "❌ Reply to the message to pin or provide a message ID.",
-        "del.fail":       "❌ Delete failed: `{err}`",
-        "pin.fail":       "❌ Pin failed: `{err}`",
+        # !memory & !remind
+        "memory.title":   "🧠 Long-Term Memories ({n})",
+        "memory.empty":   "📭 No saved memories yet.\nUse `!memory add <note>` or just tell me in chat to remember something!",
+        "memory.added":   "✅ Saved memory **#{id}** (`{cat}`): {content}",
+        "memory.deleted": "🗑️ Deleted memory **#{id}**.",
+        "memory.not_found": "❌ Memory #{id} not found.",
+        "memory.cleared": "🧹 Cleared **{n}** saved memories.",
+        "memory.usage":   "Usage: `!memory [add <text> | del <id> | clear]`",
 
-        "ban.done":    "🚫 Banned user <@{uid}> (`{uid}`)",
-        "ban.reason":  "\n📋 Reason: {reason}",
-        "ban.fail":    "❌ Ban failed: `{err}`",
-        "unban.done":  "✅ Unbanned user `{uid}`.",
-        "unban.fail":  "❌ Unban failed: `{err}`",
-        "kick.done":   "👢 Kicked user <@{uid}> (`{uid}`)",
-        "kick.reason": "\n📋 Reason: {reason}",
-        "kick.fail":   "❌ Kick failed: `{err}`",
+        "remind.title":     "⏰ Pending Reminders ({n})",
+        "remind.empty":     "📭 No pending reminders.\nExample: `!remind 20m Check deployment` or ask me naturally in chat!",
+        "remind.set":       "⏰ Scheduled reminder **#{id}** for <t:{ts}:F> (<t:{ts}:R>): {msg}",
+        "remind.cancelled": "✅ Cancelled reminder **#{id}**.",
+        "remind.not_found": "❌ Reminder #{id} not found.",
+        "remind.usage":     "Usage: `!remind <30s|15m|2h|1d> <message>` · `!remind list` · `!remind del <id>`",
 
-        "mute.usage": (
-            "❌ Syntax: `!mute @user <duration>`\n"
-            "Units: `s`=sec  `m`=min  `h`=hour  `d`=day  `w`=week\n"
-            "Example: `30s`  `5m`  `2h`  `1d`  `1w` *(Discord timeout max: 28 days)*"
-        ),
-        "mute.done":   "🔇 Timed out <@{uid}> (`{uid}`) — {dur}",
-        "mute.max28d": "28d (Discord max)",
-        "mute.fail":   "❌ Mute/timeout failed: `{err}`",
-        "unmute.done": "🔊 Removed timeout for <@{uid}> (`{uid}`).",
-        "unmute.fail": "❌ Unmute failed: `{err}`",
-
-        # !cancel
-        "cancel.done": "✅ Pending feed reply cancelled.",
-        "cancel.none": "ℹ️ No pending feed reply to cancel.",
-
-        # Feed → Reply
-        "feed.reply.sent":        "✅ Reply sent to message `#{msg_id}`.",
-        "feed.reply.fail":        "❌ Send failed: {err}",
-        "feed.reply.empty":       "❌ Empty message — reply cancelled.",
-        "feed.reply.modal_title": "Reply to message #{msg_id}",
-        "feed.reply.modal_label": "Your reply message",
-        "feed.reply.prompt_text": (
-            "✏️ Reply to this message with the text you want to send to "
-            "`#{msg_id}` (channel `{chat_id}`):\n\n"
-            "*To cancel: `!cancel`*"
-        ),
-        "feed.reply.placeholder": "Type your reply…",
-
-        # Feed / Monitor button feedback
-        "toast.deleted":        "🗑️ Deleted.",
-        "toast.pinned":         "📌 Pinned.",
-        "toast.invalid_data":   "❌ Invalid data.",
-        "toast.invalid_id":     "❌ Invalid ID.",
-        "toast.unknown_action": "❌ Unknown action.",
-        "toast.owner_only":     "❌ Owner only.",
-
-        # Feed warn/mute/ban channel confirmations
-        "feed.warn.msg":      "⚠️ User <@{uid}> (`{uid}`): {count}/{max} warnings.",
-        "feed.warn.banned":   "\n🚫 Reached max → auto-banned.",
-        "feed.warn.ban_fail": "\n❌ Auto-ban failed: {err}",
-        "feed.mute.msg":      "🔇 Timed out <@{uid}> (`{uid}`) for 1h.",
-        "feed.ban.msg":       "🚫 Banned <@{uid}> (`{uid}`).",
-
-        "addadmin.usage": (
-            "❌ Syntax: `!addadmin @user [flags]`\n"
-            "Flags: `del pin inv restrict topics promote info video title:RoleName`\n"
-            "**full** → Administrator permission\n"
-            "No flags → default mod role (`del`, `pin`, `inv`, `video`, `topics`)"
-        ),
-        "addadmin.done":  "👑 Promoted <@{uid}> (`{uid}`) with role **{role}**",
-        "addadmin.title": " (role: **{title}**)",
-        "addadmin.perms": "\n📋 Permissions: {perms}",
-        "addadmin.fail":  "❌ Promote failed: `{err}`",
-        "rmadmin.done":   "🔽 Demoted <@{uid}> (`{uid}`) — removed roles: {roles}.",
-        "rmadmin.none":   "ℹ️ User <@{uid}> has no removable admin/mod roles.",
-        "rmadmin.fail":   "❌ Demote failed: `{err}`",
-
-        "warn.added":      "⚠️ Warned <@{uid}> (`{uid}`) (**{count}/{max}**)",
-        "warn.reason":     "\n📋 Reason: {reason}",
-        "warn.banned":     "\n\n🚫 Reached {max} warns → Auto-banned.",
-        "warn.ban_fail":   "\n\n❌ Auto-ban failed: `{err}`",
-        "warns.single":    "⚠️ User <@{uid}> (`{uid}`): **{count}/{max}** warns.",
-        "warns.none":      "✅ No one has been warned in this server.",
-        "warns.title":     "⚠️ **Warn list** (max {max}):",
-        "resetwarns.done": "✅ Warns reset for <@{uid}> (`{uid}`).",
-
-        "feed.empty":        (
-            "📋 Buffer empty — the bot needs to read channel messages first.\n"
-            "Make sure `GROUP_CONTEXT_ENABLED=true` in config."
-        ),
-        "feed.header":       "📋 **{n} recent messages** (buffer: {buf}):",
-        "feed.header.group": "📋 **{n} recent messages** from <#{chat_id}> (`{chat_id}`, buffer: {buf}):",
-        "feed.empty.group":  "📋 Buffer for `{chat_id}` is empty.\nMake sure `GROUP_CONTEXT_ENABLED=true` is set.",
-        "feed.no_data":      "📋 No feed data yet.\nMake sure `GROUP_CONTEXT_ENABLED=true`, then use `!feed <channel_id> [n]`.",
-        "feed.multi_group":  "📋 Multiple channels in buffer. Specify one:\n`!feed <channel_id> [n]`\n\nAvailable:\n{ids}",
+        # Message utilities
+        "need.guild":       "❌ This command only works in a server channel.",
+        "need.reply":       "❌ Reply to a message, or provide a message ID / Discord message link.",
+        "need.reply.pin":   "❌ Reply to a message, or provide a message ID / Discord message link to pin.",
+        "del.fail":         "❌ Delete failed: `{err}`",
+        "pin.fail":         "❌ Pin failed: `{err}`",
+        "toast.deleted":    "🗑️ Deleted.",
+        "toast.pinned":     "📌 Pinned.",
+        "toast.invalid_data": "❌ Invalid data.",
+        "toast.owner_only": "❌ Owner only.",
 
         # handlers.py
         "processing":      "⏳",
@@ -207,13 +112,19 @@ _T: dict[str, dict[str, str]] = {
         "tools.search_user_missing_query": "❌ Missing name/username to search for.",
         "tools.search_user_no_match":      "❌ No user matching '{query}' found in server members or known-user directory.",
         "tools.search_user_header":        "🔎 {n} match(es) for '{query}':",
-        "tools.sent_message":              "✅ Message sent (ID {mid}) to {target}.",
+        "tools.sent_message":              "✅ Message sent (ID {mid}) to {target} — {url}",
         "tools.send_failed":               "❌ Failed to send: {err}",
+        "tools.embed_sent":                "✅ Embed sent (ID {mid}) to {target} — {url}",
+        "tools.embed_failed":              "❌ Failed to send embed: {err}",
+        "tools.emoji_created":             "✅ Created custom emoji {tag} (`{name}`, ID `{id}`).",
+        "tools.emoji_deleted":             "🗑️ Deleted custom emoji `{name}`.",
+        "tools.emoji_failed":              "❌ Emoji action failed: {err}",
         "tools.reacted":                   "✅ Reacted {emoji} to message {mid}.",
+        "tools.unreacted":                 "✅ Removed reaction {emoji} from message {mid}.",
         "tools.react_failed":              "❌ React failed: {err}",
         "tools.deleted_message":           "✅ Deleted message {mid}.",
         "tools.delete_failed":             "❌ Delete failed: {err}",
-        "tools.pinned_message":            "✅ Pinned message {mid}.",
+        "tools.pinned_message":            "✅ Pinned message {mid} — {url}",
         "tools.pin_failed":                "❌ Pin failed: {err}",
         "tools.unpinned_message":          "✅ Unpinned message {mid}.",
         "tools.unpinned_all":              "✅ Unpinned all messages ({n}).",
@@ -232,12 +143,12 @@ _T: dict[str, dict[str, str]] = {
         "tools.mute_failed":               "❌ Mute/timeout failed: {err}",
         "tools.unmuted_user":              "✅ Removed timeout for user {uid}.",
         "tools.unmute_failed":             "❌ Unmute failed: {err}",
-        "tools.forwarded_message":         "✅ Forwarded message {mid} → {dest}.",
+        "tools.forwarded_message":         "✅ Forwarded message {mid} → {dest} — {url}",
         "tools.forward_failed":            "❌ Forward failed: {err}",
-        "tools.copied_message":            "✅ Copied message {mid} → {dest}.",
+        "tools.copied_message":            "✅ Copied message {mid} → {dest} — {url}",
         "tools.copy_failed":               "❌ Copy failed: {err}",
         "tools.poll_needs_options":        "❌ Poll needs at least 2 options.",
-        "tools.poll_created":              "✅ Created poll (ID {mid}) with {n} options.",
+        "tools.poll_created":              "✅ Created poll (ID {mid}) with {n} options — {url}",
         "tools.poll_failed":               "❌ Failed to create poll: {err}",
         "tools.chat_info_name":            "📛 Name: {name}",
         "tools.chat_info_id":              "🆔 ID: {id}",
@@ -247,26 +158,21 @@ _T: dict[str, dict[str, str]] = {
         "tools.get_chat_info_failed":      "❌ Failed to get channel info: {err}",
         "tools.members_count":             "👥 Server {target} has {count:,} members.",
         "tools.members_count_failed":      "❌ Failed to get member count: {err}",
-        "tools.dice_sent":                 "✅ Sent {emoji} (result: {value}).",
-        "tools.dice_failed":               "❌ Failed to send dice: {err}",
-        "tools.promoted_admin":            "✅ Promoted user {uid} with role '{role}'.",
-        "tools.promote_failed":            "❌ Promote failed: {err}",
-        "tools.demoted_admin":             "✅ Demoted user {uid} (removed: {roles}).",
-        "tools.demote_failed":             "❌ Demote failed: {err}",
         "tools.title_changed":             "✅ Channel name changed to '{title}'.",
         "tools.title_failed":              "❌ Failed to change name: {err}",
         "tools.description_updated":       "✅ Channel topic updated.",
         "tools.description_failed":        "❌ Failed to update topic: {err}",
-        "tools.photo_sent":                "✅ Sent photo (ID {mid}) to {target}.",
+        "tools.photo_sent":                "✅ Sent photo (ID {mid}) to {target} — {url}",
         "tools.photo_failed":              "❌ Failed to send photo: {err}",
-        "tools.message_edited":            "✅ Edited message {mid}.",
+        "tools.message_edited":            "✅ Edited message {mid} — {url}",
         "tools.edit_failed":               "❌ Edit failed: {err}",
-        "tools.sticker_sent":              "✅ Sent sticker (ID {mid}) to {target}.",
-        "tools.sticker_failed":            "❌ Failed to send sticker: {err}",
-        "tools.animation_sent":            "✅ Sent animation/GIF (ID {mid}) to {target}.",
+        "tools.sticker_sent":              "✅ Sent sticker (ID {mid}) to {target} — {url}",
+        "tools.sticker_created":           "✅ Created sticker **{name}** (ID `{id}`).",
+        "tools.sticker_failed":            "❌ Sticker action failed: {err}",
+        "tools.animation_sent":            "✅ Sent animation/GIF (ID {mid}) to {target} — {url}",
         "tools.animation_failed":          "❌ Failed to send animation: {err}",
         "tools.file_url_fetch_failed":     "❌ Could not download file from URL: {ref}",
-        "tools.file_sent":                 "✅ Sent file '{fname}' ({size}) to {target} (msg_id={mid}).",
+        "tools.file_sent":                 "✅ Sent file '{fname}' ({size}) to {target} (msg_id={mid}) — {url}",
         "tools.file_send_failed":          "❌ Failed to send file: {err}",
         "tools.left_chat":                 "✅ Bot left server {target}.",
         "tools.leave_chat_failed":         "❌ Failed to leave server: {err}",
@@ -277,7 +183,7 @@ _T: dict[str, dict[str, str]] = {
         "tools.invite_link_failed":        "❌ Failed to create invite link: {err}",
         "tools.media_group_empty":         "❌ Media list is empty.",
         "tools.media_group_invalid":       "❌ No valid media.",
-        "tools.media_group_sent":          "✅ Sent album of {n} files to {target} (msg_id={mid}).",
+        "tools.media_group_sent":          "✅ Sent album of {n} files to {target} (msg_id={mid}) — {url}",
         "tools.media_group_failed":        "❌ Failed to send media group: {err}",
         "tools.user_info_name":            "👤 {name}",
         "tools.user_info_id":              "🆔 ID: {id}",
@@ -297,8 +203,29 @@ _T: dict[str, dict[str, str]] = {
         "tool_status.fetch_url":                "🔗 Reading web page…",
         "tool_status.arxiv_search":             "📚 Searching ArXiv…",
         "tool_status.run_python":               "💻 Running Python code…",
+        "tool_status.memory_save":              "🧠 Saving memory…",
+        "tool_status.memory_list":              "🧠 Reading memories…",
+        "tool_status.memory_delete":            "🧠 Deleting memory…",
+        "tool_status.reminder_create":          "⏰ Scheduling reminder…",
+        "tool_status.reminder_list":            "⏰ Checking reminders…",
+        "tool_status.reminder_cancel":          "⏰ Cancelling reminder…",
+        "tool_status.dc_voice_join":            "🔊 Joining voice channel…",
+        "tool_status.dc_voice_leave":           "👋 Leaving voice channel…",
+        "tool_status.dc_voice_speak":           "🗣️ Speaking in voice…",
+        "tool_status.dc_voice_play":            "🎵 Loading audio for voice…",
+        "tool_status.dc_voice_control":         "🎛️ Controlling voice…",
+        "tool_status.dc_send_embed":            "✨ Sending rich embed…",
+        "tool_status.dc_edit_embed":            "✏️ Editing embed…",
+        "tool_status.dc_fetch_message":         "🔗 Fetching Discord message…",
+        "tool_status.dc_read_channel_messages": "📖 Reading channel messages…",
+        "tool_status.dc_list_emojis":           "😀 Listing server emojis…",
+        "tool_status.dc_create_emoji":          "✨ Creating custom emoji…",
+        "tool_status.dc_delete_emoji":          "🗑️ Deleting custom emoji…",
+        "tool_status.dc_list_stickers":         "🎭 Listing server stickers…",
+        "tool_status.dc_create_sticker":        "✨ Creating server sticker…",
         "tool_status.dc_send_message":          "📤 Sending message…",
         "tool_status.dc_react":                 "😊 Adding reaction…",
+        "tool_status.dc_remove_reaction":       "😊 Removing reaction…",
         "tool_status.dc_delete_message":        "🗑️ Deleting message…",
         "tool_status.dc_pin_message":           "📌 Pinning message…",
         "tool_status.dc_unpin_message":         "📌 Unpinning…",
@@ -312,9 +239,6 @@ _T: dict[str, dict[str, str]] = {
         "tool_status.dc_send_poll":             "📊 Creating poll…",
         "tool_status.dc_get_channel_info":      "ℹ️ Getting channel info…",
         "tool_status.dc_get_members_count":     "👥 Counting members…",
-        "tool_status.dc_send_dice":             "🎲 Rolling dice…",
-        "tool_status.dc_promote_admin":         "👑 Promoting admin…",
-        "tool_status.dc_demote_admin":          "🔽 Demoting admin…",
         "tool_status.dc_set_channel_name":      "✏️ Renaming channel…",
         "tool_status.dc_set_channel_topic":     "📝 Updating topic…",
         "tool_status.dc_send_photo":            "🖼️ Sending photo…",
@@ -331,7 +255,7 @@ _T: dict[str, dict[str, str]] = {
         "tool_status.dc_search_user":           "🔎 Searching users…",
         "tool_status.dc_list_channels":         "📑 Listing channels…",
         "tool_status.dc_manage_role":           "🎭 Managing roles…",
-        "tool_status.search_group_history":     "🔎 Searching channel history…",
+        "tool_status.dc_search_history":        "🔎 Searching channel history…",
         "tool_status.dc_purge_messages":        "🧹 Purging messages…",
         "tool_status.dc_delete_last_n_messages":"🧹 Deleting recent messages…",
         "tool_status.dc_purge_user_messages":   "🧹 Deleting member's messages…",
@@ -348,42 +272,25 @@ _T: dict[str, dict[str, str]] = {
     "vi": {
 
         # !start
-        "start": (
-            "🤖 **AI Agent Discord**\n\n"
-            "Gõ `!help` hoặc `/help` để xem toàn bộ lệnh.\n"
-            "*(Mẹo: lệnh tiền tố `!cmd` hỗ trợ Reply trực tiếp tin nhắn để xóa/ghim/ban/mute/purge!)*"
+        "start.title": "🤖 Trợ Lý AI Cá Nhân trên Discord",
+        "start.desc": (
+            "Trợ lý AI cá nhân chạy Gemini dành riêng cho bạn trên Discord — hỗ trợ **Voice & Đọc văn bản (Neural TTS)**, "
+            "**Rich Embed**, **Custom Emoji & Sticker**, **Đọc link tin nhắn Discord**, "
+            "**Bộ nhớ dài hạn**, **Hẹn giờ nhắc việc**, **Tìm kiếm web** và **Chạy Python**.\n\n"
+            "Dùng `!help` hoặc `/help` để xem toàn bộ lệnh, hoặc nhắn tự nhiên như trò chuyện!"
         ),
 
         # !help
-        "help.title":          "📖 **Lệnh có sẵn** (`!cmd` hoặc `/cmd`)",
-        "help.mod":            "🛡️ Quản lý server & kênh",
-        "help.del":            "`!del [id]` — Xóa tin nhắn (reply hoặc ID)",
-        "help.pin":            "`!pin [id]` — Ghim tin nhắn đang reply (hoặc ID)",
-        "help.ban":            "`!ban [@u] [lý do]` — Ban user",
-        "help.unban":          "`!unban @u|id` — Unban user",
-        "help.kick":           "`!kick [@u] [lý do]` — Kick user",
-        "help.mute":           "`!mute [@u] <tg>` — Timeout (5m 2h 1d 1w, tối đa 28d)",
-        "help.unmute":         "`!unmute @u` — Gỡ timeout",
-        "help.addadmin":       "`!addadmin [@u] [flags]` — Cấp role admin/mod",
-        "help.addadmin.flags": "   Flags: `del pin inv restrict topics promote info video title:TênRole full` (**full**=Administrator)",
-        "help.rmadmin":        "`!rmadmin @u` — Gỡ role admin/mod",
-        "help.warn":           "`!warn [@u] [lý do]` — Cảnh cáo (auto-ban lúc max)",
-        "help.warns":          "`!warns [@u]` — Xem số lần cảnh cáo",
-        "help.resetwarns":     "`!resetwarns @u` — Reset cảnh cáo",
-        "help.feed":           "`!feed [channel_id] [n]` — n tin gần nhất; truyền channel_id khi nhắn từ DM",
-        "help.ai":             "💬 Hội thoại AI",
-        "help.reset":          "`!reset` — Xóa lịch sử chat",
-        "help.sysreset":       "`!sysreset` — Xóa tất cả lịch sử",
-        "help.model":          "`!model` — Chọn model AI",
-        "help.plugins":        "`!plugins [on|off]` — Bật/tắt plugins",
-        "help.topic":          "`!topic [on|off]` — Tách ngữ cảnh theo Thread",
-        "help.status":         "`!status` — Trạng thái bot",
-        "help.lang":           "`!lang [en|vi]` — Đổi ngôn ngữ",
-        "help.models.title":   "📋 Models",
+        "help.title":          "📖 Lệnh Trợ Lý Cá Nhân (`!cmd` hoặc `/cmd`)",
+        "help.sec.assistant":  "🧠 Trợ Lý Cá Nhân",
+        "help.sec.voice":      "🔊 Voice & Âm Thanh Discord",
+        "help.sec.utils":      "🧹 Tiện Ích Tin Nhắn",
+        "help.sec.ai":         "⚙️ AI & Cài Đặt",
+        "help.models.title":   "📋 Danh sách Model",
 
         # !reset
-        "reset.done":    "🗑️ Đã xóa lịch sử hội thoại.",
-        "sysreset.done": "🗑️ Đã xóa **toàn bộ** lịch sử.",
+        "reset.done":    "🗑️ Đã xóa lịch sử hội thoại của kênh này *(vẫn giữ nguyên bộ nhớ dài hạn)*.",
+        "sysreset.done": "🗑️ Đã xóa **toàn bộ** lịch sử hội thoại *(vẫn giữ nguyên bộ nhớ dài hạn)*.",
 
         # !model
         "model.current":       "🤖 Model hiện tại: `{model}`\n\nChọn model:",
@@ -398,126 +305,50 @@ _T: dict[str, dict[str, str]] = {
         "plugins.enabled":  "✅ Bật",
         "plugins.disabled": "❌ Tắt",
 
-        # !topic
-        "topic.group_only": "❌ Chế độ tách Thread chỉ áp dụng trong kênh server.",
-        "topic.status":     "🏷️ Thread Isolation Mode: {state}\nDùng `!topic on` hoặc `!topic off`.",
-        "topic.on":         "🏷️ Thread Isolation Mode: ✅ Đã bật",
-        "topic.off":        "🏷️ Thread Isolation Mode: ❌ Đã tắt",
-        "topic.usage":      "Dùng `!topic on` hoặc `!topic off`.",
-
         # !lang
         "lang.current": "🌐 Ngôn ngữ: {name}\n\nHỗ trợ:\n{list}\n\nDùng `!lang en` hoặc `!lang vi`.",
         "lang.set":     "✅ Đã đổi sang **{name}**.",
         "lang.invalid": "❌ Ngôn ngữ không hợp lệ. Hỗ trợ: {list}",
 
         # !status
-        "status.title":          "📊 **Trạng thái**",
-        "status.conv":           "🆔 Conv",
+        "status.title":          "📊 Trạng Thái Trợ Lý Cá Nhân",
+        "status.conv":           "🆔 Kênh Conv",
         "status.history":        "📝 Lịch sử",
         "status.msgs":           "{n} tin",
         "status.model":          "🤖 Model",
-        "status.model_fallback": "🤖 Model     : **{actual}** *(đã chọn: {configured} — đang tự fallback)*",
+        "status.model_fallback": "**{actual}** *(đã chọn: {configured} — đang tự fallback)*",
         "status.plugins":        "🔌 Plugins",
-        "status.followup":       "💬 Followup",
-        "status.topic":          "🏷️ Thread Mode",
-        "status.feed":           "📋 Feed buffer",
-        "status.msgs_unit":      "tin",
-        "status.db.ok":          "\n\n🗄️ **PostgreSQL**\n   {rows:,} / {max_rows:,}  ({pct}%)\n   `[{bar}]`",
-        "status.db.err":         "\n\n🗄️ PostgreSQL: ❌ `{err}`",
-        "status.db.off":         "\n\n🗄️ PostgreSQL: ⚠️ In-memory only",
+        "status.followup":       "💬 Follow-up",
+        "status.db.ok":          "{rows:,} / {max_rows:,} ({pct}%)\n`[{bar}]`",
+        "status.db.err":         "❌ `{err}`",
+        "status.db.off":         "⚠️ Chỉ chạy trên RAM",
 
-        # Moderation
-        "need.guild":     "❌ Lệnh này chỉ hoạt động trong kênh server.",
-        "need.target":    "❌ Reply vào tin nhắn của họ, tag `@user`, cung cấp user ID (số), hoặc username.",
-        "need.reply":     "❌ Reply vào tin nhắn cần xóa hoặc cung cấp message ID.",
-        "need.reply.pin": "❌ Reply vào tin nhắn cần ghim hoặc cung cấp message ID.",
-        "del.fail":       "❌ Xóa thất bại: `{err}`",
-        "pin.fail":       "❌ Ghim thất bại: `{err}`",
+        # !memory & !remind
+        "memory.title":     "🧠 Bộ Nhớ Dài Hạn ({n})",
+        "memory.empty":     "📭 Chưa có ghi nhớ dài hạn nào.\nDùng `!memory add <ghi chú>` hoặc cứ nhắn trực tiếp cho bot nhớ giúp bạn!",
+        "memory.added":     "✅ Đã lưu ghi nhớ **#{id}** (`{cat}`): {content}",
+        "memory.deleted":   "🗑️ Đã xóa ghi nhớ **#{id}**.",
+        "memory.not_found": "❌ Không tìm thấy ghi nhớ #{id}.",
+        "memory.cleared":   "🧹 Đã xóa **{n}** ghi nhớ.",
+        "memory.usage":     "Cú pháp: `!memory [add <nội dung> | del <id> | clear]`",
 
-        "ban.done":    "🚫 Đã ban user <@{uid}> (`{uid}`)",
-        "ban.reason":  "\n📋 Lý do: {reason}",
-        "ban.fail":    "❌ Ban thất bại: `{err}`",
-        "unban.done":  "✅ Đã unban user `{uid}`.",
-        "unban.fail":  "❌ Unban thất bại: `{err}`",
-        "kick.done":   "👢 Đã kick user <@{uid}> (`{uid}`)",
-        "kick.reason": "\n📋 Lý do: {reason}",
-        "kick.fail":   "❌ Kick thất bại: `{err}`",
+        "remind.title":     "⏰ Lịch Nhắc Đang Chờ ({n})",
+        "remind.empty":     "📭 Không có lịch nhắc nào đang chờ.\nVí dụ: `!remind 20m Kiểm tra deploy` hoặc nhờ bot nhắc tự nhiên trong chat!",
+        "remind.set":       "⏰ Đã đặt nhắc hẹn **#{id}** vào <t:{ts}:F> (<t:{ts}:R>): {msg}",
+        "remind.cancelled": "✅ Đã hủy nhắc hẹn **#{id}**.",
+        "remind.not_found": "❌ Không tìm thấy nhắc hẹn #{id}.",
+        "remind.usage":     "Cú pháp: `!remind <30s|15m|2h|1d> <nội dung>` · `!remind list` · `!remind del <id>`",
 
-        "mute.usage": (
-            "❌ Cú pháp: `!mute @user <thời gian>`\n"
-            "Đơn vị: `s`=giây  `m`=phút  `h`=giờ  `d`=ngày  `w`=tuần\n"
-            "Ví dụ: `30s`  `5m`  `2h`  `1d`  `1w` *(Discord timeout tối đa 28 ngày)*"
-        ),
-        "mute.done":   "🔇 Đã timeout <@{uid}> (`{uid}`) — {dur}",
-        "mute.max28d": "28 ngày (tối đa của Discord)",
-        "mute.fail":   "❌ Mute/timeout thất bại: `{err}`",
-        "unmute.done": "🔊 Đã gỡ timeout cho <@{uid}> (`{uid}`).",
-        "unmute.fail": "❌ Unmute thất bại: `{err}`",
-
-        # !cancel
-        "cancel.done": "✅ Đã hủy feed reply đang chờ.",
-        "cancel.none": "ℹ️ Không có feed reply nào đang chờ.",
-
-        # Feed → Reply
-        "feed.reply.sent":        "✅ Đã gửi reply vào tin `#{msg_id}`.",
-        "feed.reply.fail":        "❌ Gửi thất bại: {err}",
-        "feed.reply.empty":       "❌ Tin nhắn trống — hủy reply.",
-        "feed.reply.modal_title": "Trả lời tin nhắn #{msg_id}",
-        "feed.reply.modal_label": "Nội dung trả lời",
-        "feed.reply.prompt_text": (
-            "✏️ Reply tin nhắn này với nội dung bạn muốn gửi vào tin "
-            "`#{msg_id}` (kênh `{chat_id}`):\n\n"
-            "*Để hủy: `!cancel`*"
-        ),
-        "feed.reply.placeholder": "Nhập nội dung reply…",
-
-        # Feed / Monitor button feedback
-        "toast.deleted":        "🗑️ Đã xóa.",
-        "toast.pinned":         "📌 Đã ghim.",
-        "toast.invalid_data":   "❌ Dữ liệu không hợp lệ.",
-        "toast.invalid_id":     "❌ ID không hợp lệ.",
-        "toast.unknown_action": "❌ Action không xác định.",
-        "toast.owner_only":     "❌ Chỉ chủ nhân mới được dùng nút này.",
-
-        # Feed warn/mute/ban confirmations
-        "feed.warn.msg":      "⚠️ User <@{uid}> (`{uid}`): {count}/{max} cảnh cáo.",
-        "feed.warn.banned":   "\n🚫 Đạt max → đã BAN.",
-        "feed.warn.ban_fail": "\n❌ Auto-ban thất bại: {err}",
-        "feed.mute.msg":      "🔇 Đã timeout <@{uid}> (`{uid}`) 1h.",
-        "feed.ban.msg":       "🚫 Đã ban <@{uid}> (`{uid}`).",
-
-        "addadmin.usage": (
-            "❌ Cú pháp: `!addadmin @user [flags]`\n"
-            "Flags: `del pin inv restrict topics promote info video title:TênRole`\n"
-            "**full** → Quyền Administrator\n"
-            "Không truyền flag → role mod mặc định (`del`, `pin`, `inv`, `video`, `topics`)"
-        ),
-        "addadmin.done":  "👑 Đã cấp quyền admin/mod cho <@{uid}> (`{uid}`) — role **{role}**",
-        "addadmin.title": " (role: **{title}**)",
-        "addadmin.perms": "\n📋 Quyền: {perms}",
-        "addadmin.fail":  "❌ Promote thất bại: `{err}`",
-        "rmadmin.done":   "🔽 Đã gỡ quyền admin/mod của <@{uid}> (`{uid}`) — đã gỡ: {roles}.",
-        "rmadmin.none":   "ℹ️ User <@{uid}> không có role admin/mod nào có thể gỡ.",
-        "rmadmin.fail":   "❌ Demote thất bại: `{err}`",
-
-        "warn.added":      "⚠️ Đã cảnh cáo <@{uid}> (`{uid}`) (**{count}/{max}**)",
-        "warn.reason":     "\n📋 Lý do: {reason}",
-        "warn.banned":     "\n\n🚫 Đạt {max} cảnh cáo → Đã BAN tự động.",
-        "warn.ban_fail":   "\n\n❌ Auto-ban thất bại: `{err}`",
-        "warns.single":    "⚠️ User <@{uid}> (`{uid}`): **{count}/{max}** cảnh cáo.",
-        "warns.none":      "✅ Không có ai bị cảnh cáo trong server này.",
-        "warns.title":     "⚠️ **Danh sách cảnh cáo** (max {max}):",
-        "resetwarns.done": "✅ Đã reset cảnh cáo của <@{uid}> (`{uid}`).",
-
-        "feed.empty":        (
-            "📋 Buffer trống — bot cần đọc tin nhắn trong kênh trước.\n"
-            "Đảm bảo `GROUP_CONTEXT_ENABLED=true` trong config."
-        ),
-        "feed.header":       "📋 **{n} tin gần nhất** (buffer: {buf}):",
-        "feed.header.group": "📋 **{n} tin gần nhất** từ <#{chat_id}> (`{chat_id}`, buffer: {buf}):",
-        "feed.empty.group":  "📋 Buffer của `{chat_id}` trống.\nĐảm bảo `GROUP_CONTEXT_ENABLED=true` trong config.",
-        "feed.no_data":      "📋 Chưa có dữ liệu feed.\nĐảm bảo `GROUP_CONTEXT_ENABLED=true`, sau đó dùng `!feed <channel_id> [n]`.",
-        "feed.multi_group":  "📋 Có nhiều kênh trong buffer. Chỉ định cụ thể:\n`!feed <channel_id> [n]`\n\nCó sẵn:\n{ids}",
+        # Message utilities
+        "need.guild":       "❌ Lệnh này chỉ hoạt động trong kênh server.",
+        "need.reply":       "❌ Reply vào tin nhắn, hoặc truyền message ID / link tin nhắn Discord.",
+        "need.reply.pin":   "❌ Reply vào tin nhắn cần ghim, hoặc truyền message ID / link tin nhắn Discord.",
+        "del.fail":         "❌ Xóa thất bại: `{err}`",
+        "pin.fail":         "❌ Ghim thất bại: `{err}`",
+        "toast.deleted":    "🗑️ Đã xóa.",
+        "toast.pinned":     "📌 Đã ghim.",
+        "toast.invalid_data": "❌ Dữ liệu không hợp lệ.",
+        "toast.owner_only": "❌ Chỉ chủ nhân mới được dùng nút này.",
 
         # handlers.py
         "processing":      "⏳",
@@ -532,13 +363,19 @@ _T: dict[str, dict[str, str]] = {
         "tools.search_user_missing_query": "❌ Thiếu tên/username cần tìm.",
         "tools.search_user_no_match":      "❌ Không tìm thấy user nào khớp với '{query}' trong server hoặc danh bạ.",
         "tools.search_user_header":        "🔎 {n} kết quả khớp với '{query}':",
-        "tools.sent_message":              "✅ Đã gửi tin nhắn (ID {mid}) tới {target}.",
+        "tools.sent_message":              "✅ Đã gửi tin nhắn (ID {mid}) tới {target} — {url}",
         "tools.send_failed":               "❌ Gửi thất bại: {err}",
+        "tools.embed_sent":                "✅ Đã gửi Embed (ID {mid}) tới {target} — {url}",
+        "tools.embed_failed":              "❌ Gửi Embed thất bại: {err}",
+        "tools.emoji_created":             "✅ Đã tạo custom emoji {tag} (`{name}`, ID `{id}`).",
+        "tools.emoji_deleted":             "🗑️ Đã xóa custom emoji `{name}`.",
+        "tools.emoji_failed":              "❌ Thao tác emoji thất bại: {err}",
         "tools.reacted":                   "✅ Đã react {emoji} vào tin nhắn {mid}.",
+        "tools.unreacted":                 "✅ Đã gỡ reaction {emoji} khỏi tin nhắn {mid}.",
         "tools.react_failed":              "❌ React thất bại: {err}",
         "tools.deleted_message":           "✅ Đã xóa tin nhắn {mid}.",
         "tools.delete_failed":             "❌ Xóa thất bại: {err}",
-        "tools.pinned_message":            "✅ Đã ghim tin nhắn {mid}.",
+        "tools.pinned_message":            "✅ Đã ghim tin nhắn {mid} — {url}",
         "tools.pin_failed":                "❌ Ghim thất bại: {err}",
         "tools.unpinned_message":          "✅ Đã bỏ ghim tin nhắn {mid}.",
         "tools.unpinned_all":              "✅ Đã bỏ ghim tất cả tin nhắn ({n}).",
@@ -557,12 +394,12 @@ _T: dict[str, dict[str, str]] = {
         "tools.mute_failed":               "❌ Mute/timeout thất bại: {err}",
         "tools.unmuted_user":              "✅ Đã gỡ timeout cho user {uid}.",
         "tools.unmute_failed":             "❌ Unmute thất bại: {err}",
-        "tools.forwarded_message":         "✅ Đã forward tin nhắn {mid} → {dest}.",
+        "tools.forwarded_message":         "✅ Đã forward tin nhắn {mid} → {dest} — {url}",
         "tools.forward_failed":            "❌ Forward thất bại: {err}",
-        "tools.copied_message":            "✅ Đã copy tin nhắn {mid} → {dest}.",
+        "tools.copied_message":            "✅ Đã copy tin nhắn {mid} → {dest} — {url}",
         "tools.copy_failed":               "❌ Copy thất bại: {err}",
         "tools.poll_needs_options":        "❌ Poll cần ít nhất 2 lựa chọn.",
-        "tools.poll_created":              "✅ Đã tạo poll (ID {mid}) với {n} lựa chọn.",
+        "tools.poll_created":              "✅ Đã tạo poll (ID {mid}) với {n} lựa chọn — {url}",
         "tools.poll_failed":               "❌ Tạo poll thất bại: {err}",
         "tools.chat_info_name":            "📛 Tên: {name}",
         "tools.chat_info_id":              "🆔 ID: {id}",
@@ -572,26 +409,21 @@ _T: dict[str, dict[str, str]] = {
         "tools.get_chat_info_failed":      "❌ Lấy thông tin thất bại: {err}",
         "tools.members_count":             "👥 Server {target} có {count:,} thành viên.",
         "tools.members_count_failed":      "❌ Lấy số thành viên thất bại: {err}",
-        "tools.dice_sent":                 "✅ Đã gửi {emoji} (kết quả: {value}).",
-        "tools.dice_failed":               "❌ Gửi dice thất bại: {err}",
-        "tools.promoted_admin":            "✅ Đã cấp quyền admin/mod cho user {uid} (role '{role}').",
-        "tools.promote_failed":            "❌ Promote thất bại: {err}",
-        "tools.demoted_admin":             "✅ Đã gỡ quyền admin/mod của user {uid} ({roles}).",
-        "tools.demote_failed":             "❌ Demote thất bại: {err}",
         "tools.title_changed":             "✅ Đã đổi tên kênh thành '{title}'.",
         "tools.title_failed":              "❌ Đổi tên thất bại: {err}",
         "tools.description_updated":       "✅ Đã cập nhật mô tả kênh.",
         "tools.description_failed":        "❌ Cập nhật mô tả thất bại: {err}",
-        "tools.photo_sent":                "✅ Đã gửi ảnh (ID {mid}) tới {target}.",
+        "tools.photo_sent":                "✅ Đã gửi ảnh (ID {mid}) tới {target} — {url}",
         "tools.photo_failed":              "❌ Gửi ảnh thất bại: {err}",
-        "tools.message_edited":            "✅ Đã sửa tin nhắn {mid}.",
+        "tools.message_edited":            "✅ Đã sửa tin nhắn {mid} — {url}",
         "tools.edit_failed":               "❌ Sửa thất bại: {err}",
-        "tools.sticker_sent":              "✅ Đã gửi sticker (ID {mid}) tới {target}.",
-        "tools.sticker_failed":            "❌ Gửi sticker thất bại: {err}",
-        "tools.animation_sent":            "✅ Đã gửi animation/GIF (ID {mid}) tới {target}.",
+        "tools.sticker_sent":              "✅ Đã gửi sticker (ID {mid}) tới {target} — {url}",
+        "tools.sticker_created":           "✅ Đã tạo sticker **{name}** (ID `{id}`).",
+        "tools.sticker_failed":            "❌ Thao tác sticker thất bại: {err}",
+        "tools.animation_sent":            "✅ Đã gửi animation/GIF (ID {mid}) tới {target} — {url}",
         "tools.animation_failed":          "❌ Gửi animation thất bại: {err}",
         "tools.file_url_fetch_failed":     "❌ Không thể tải file từ URL: {ref}",
-        "tools.file_sent":                 "✅ Đã gửi file '{fname}' ({size}) tới {target} (msg_id={mid}).",
+        "tools.file_sent":                 "✅ Đã gửi file '{fname}' ({size}) tới {target} (msg_id={mid}) — {url}",
         "tools.file_send_failed":          "❌ Gửi file thất bại: {err}",
         "tools.left_chat":                 "✅ Bot đã rời server {target}.",
         "tools.leave_chat_failed":         "❌ Rời server thất bại: {err}",
@@ -602,7 +434,7 @@ _T: dict[str, dict[str, str]] = {
         "tools.invite_link_failed":        "❌ Tạo link mời thất bại: {err}",
         "tools.media_group_empty":         "❌ Danh sách media trống.",
         "tools.media_group_invalid":       "❌ Không có media hợp lệ.",
-        "tools.media_group_sent":          "✅ Đã gửi album {n} file tới {target} (msg_id={mid}).",
+        "tools.media_group_sent":          "✅ Đã gửi album {n} file tới {target} (msg_id={mid}) — {url}",
         "tools.media_group_failed":        "❌ Gửi media group thất bại: {err}",
         "tools.user_info_name":            "👤 {name}",
         "tools.user_info_id":              "🆔 ID: {id}",
@@ -622,8 +454,29 @@ _T: dict[str, dict[str, str]] = {
         "tool_status.fetch_url":                "🔗 Đang đọc trang web…",
         "tool_status.arxiv_search":             "📚 Đang tìm kiếm ArXiv…",
         "tool_status.run_python":               "💻 Đang chạy code Python…",
+        "tool_status.memory_save":              "🧠 Đang lưu ghi nhớ…",
+        "tool_status.memory_list":              "🧠 Đang đọc bộ nhớ…",
+        "tool_status.memory_delete":            "🧠 Đang xóa ghi nhớ…",
+        "tool_status.reminder_create":          "⏰ Đang đặt nhắc hẹn…",
+        "tool_status.reminder_list":            "⏰ Đang xem lịch nhắc…",
+        "tool_status.reminder_cancel":          "⏰ Đang hủy nhắc hẹn…",
+        "tool_status.dc_voice_join":            "🔊 Đang vào kênh Voice…",
+        "tool_status.dc_voice_leave":           "👋 Đang rời kênh Voice…",
+        "tool_status.dc_voice_speak":           "🗣️ Đang đọc trong Voice…",
+        "tool_status.dc_voice_play":            "🎵 Đang tải audio cho Voice…",
+        "tool_status.dc_voice_control":         "🎛️ Đang điều khiển Voice…",
+        "tool_status.dc_send_embed":            "✨ Đang gửi Embed…",
+        "tool_status.dc_edit_embed":            "✏️ Đang sửa Embed…",
+        "tool_status.dc_fetch_message":         "🔗 Đang đọc tin nhắn Discord…",
+        "tool_status.dc_read_channel_messages": "📖 Đang đọc tin nhắn kênh…",
+        "tool_status.dc_list_emojis":           "😀 Đang liệt kê emoji server…",
+        "tool_status.dc_create_emoji":          "✨ Đang tạo custom emoji…",
+        "tool_status.dc_delete_emoji":          "🗑️ Đang xóa custom emoji…",
+        "tool_status.dc_list_stickers":         "🎭 Đang liệt kê sticker server…",
+        "tool_status.dc_create_sticker":        "✨ Đang tạo sticker server…",
         "tool_status.dc_send_message":          "📤 Đang gửi tin nhắn…",
         "tool_status.dc_react":                 "😊 Đang thả reaction…",
+        "tool_status.dc_remove_reaction":       "😊 Đang gỡ reaction…",
         "tool_status.dc_delete_message":        "🗑️ Đang xóa tin nhắn…",
         "tool_status.dc_pin_message":           "📌 Đang ghim tin nhắn…",
         "tool_status.dc_unpin_message":         "📌 Đang bỏ ghim…",
@@ -637,9 +490,6 @@ _T: dict[str, dict[str, str]] = {
         "tool_status.dc_send_poll":             "📊 Đang tạo poll…",
         "tool_status.dc_get_channel_info":      "ℹ️ Đang lấy thông tin kênh…",
         "tool_status.dc_get_members_count":     "👥 Đang đếm thành viên…",
-        "tool_status.dc_send_dice":             "🎲 Đang tung xúc xắc…",
-        "tool_status.dc_promote_admin":         "👑 Đang cấp quyền admin…",
-        "tool_status.dc_demote_admin":          "🔽 Đang gỡ quyền admin…",
         "tool_status.dc_set_channel_name":      "✏️ Đang đổi tên kênh…",
         "tool_status.dc_set_channel_topic":     "📝 Đang cập nhật mô tả kênh…",
         "tool_status.dc_send_photo":            "🖼️ Đang gửi ảnh…",
@@ -656,7 +506,7 @@ _T: dict[str, dict[str, str]] = {
         "tool_status.dc_search_user":           "🔎 Đang tìm user…",
         "tool_status.dc_list_channels":         "📑 Đang liệt kê kênh…",
         "tool_status.dc_manage_role":           "🎭 Đang quản lý role…",
-        "tool_status.search_group_history":     "🔎 Đang tra cứu lịch sử kênh…",
+        "tool_status.dc_search_history":        "🔎 Đang tra cứu lịch sử kênh…",
         "tool_status.dc_purge_messages":        "🧹 Đang dọn tin nhắn…",
         "tool_status.dc_delete_last_n_messages":"🧹 Đang xóa các tin gần nhất…",
         "tool_status.dc_purge_user_messages":   "🧹 Đang xóa tin của thành viên…",
@@ -690,10 +540,8 @@ def t(key: str, lang: str = DEFAULT_LANG, **kwargs) -> str:
 
 
 def lang_name(lang: str) -> str:
-    """Human-readable name for a language code."""
     return SUPPORTED.get(lang, lang)
 
 
 def lang_list_str() -> str:
-    """Formatted list of supported languages for display."""
     return "\n".join(f"• `{code}` — {name}" for code, name in SUPPORTED.items())

@@ -13,6 +13,14 @@ aiohttp>=3.10.0,<4
 python-dotenv>=1.0.1
 tzdata>=2024.1; sys_platform == "win32"
 
+# Voice TTS, Audio Streaming & Static FFmpeg fallback (Windows + Render Linux)
+edge-tts>=7.0.0
+imageio-ffmpeg>=0.5.1
+yt-dlp>=2025.1.1
+
+# Image processing (custom emoji/sticker creation & GIF frame conversion)
+Pillow>=10.0.0
+
 # PostgreSQL (prebuilt wheels for Python 3.12–3.14)
 asyncpg>=0.30.0
 

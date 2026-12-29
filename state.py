@@ -1,17 +1,20 @@
 """
 state.py — In-memory state with async PostgreSQL persistence.
+
+Uses Discord's native unique channel.id (every TextChannel, Voice text chat,
+Forum post, and Thread has its own Snowflake ID — no Telegram-style Topic Mode).
 """
 from __future__ import annotations
 
 import asyncio
 import difflib
 import logging
-from collections import defaultdict, deque, OrderedDict
-from datetime import datetime
+from collections import defaultdict, OrderedDict
 from typing import Optional
 
+import config
 import db
-from config import GROUP_CONTEXT_ENABLED, MAX_HISTORY, OWNER_ID
+from config import MAX_HISTORY, OWNER_ID
 
 _log = logging.getLogger(__name__)
 
@@ -44,119 +47,11 @@ def is_owner(uid: int) -> bool:
 
 # ── In-memory stores ──────────────────────────────────────────────────────────
 _conversations: OrderedDict[str, list[dict]] = OrderedDict()
-_topic_mode:    dict[int,  bool]             = {}   # channel_id/parent_id → thread isolation bool
-_conv_cfg:      dict[str,  dict]             = {}
+_conv_cfg:      dict[str, dict]              = {}
 
 pending_texts: dict[str, list[str]]    = defaultdict(list)
 pending_media: dict[str, list[dict]]   = defaultdict(list)  # inlineData parts (image/pdf/audio/video)
 pending_tasks: dict[str, asyncio.Task] = {}
-
-# Pending manual feed replies (fallback if owner replies to a prompt instead of modal).
-# key   : (dm_channel_id, prompt_msg_id)
-# value : {"group_chat_id": int, "target_msg_id": int, "expires": float}
-pending_feed_replies: dict[tuple[int, int], dict] = {}
-_FEED_REPLY_TTL = 300  # seconds — expire after 5 min
-
-
-def feed_reply_set(chat_id: int, msg_id: int, group_chat_id: int, target_msg_id: int) -> None:
-    import time as _t
-    now = _t.monotonic()
-    expired = [k for k, v in pending_feed_replies.items() if now > v["expires"]]
-    for k in expired:
-        pending_feed_replies.pop(k, None)
-    pending_feed_replies[(chat_id, msg_id)] = {
-        "group_chat_id": group_chat_id,
-        "target_msg_id": target_msg_id,
-        "expires":       now + _FEED_REPLY_TTL,
-    }
-
-
-def feed_reply_peek(chat_id: int, msg_id: int) -> bool:
-    import time as _t
-    entry = pending_feed_replies.get((chat_id, msg_id))
-    return bool(entry and _t.monotonic() <= entry["expires"])
-
-
-def feed_reply_pop(chat_id: int, msg_id: int) -> dict | None:
-    import time as _t
-    entry = pending_feed_replies.pop((chat_id, msg_id), None)
-    if entry and _t.monotonic() > entry["expires"]:
-        return None
-    return entry
-
-
-# ── Feed buffer (per channel) ─────────────────────────────────────────────────
-MAX_FEED_BUFFER = 100
-
-_feed: dict[int, deque] = {}   # channel_id → deque[FeedEntry]
-
-
-class FeedEntry:
-    __slots__ = ("chat_id", "guild_id", "msg_id", "date", "user_id", "user_name", "username", "text")
-
-    def __init__(self, chat_id: int, msg_id: int, date: datetime,
-                 user_id: int, user_name: str, username: str, text: str,
-                 guild_id: int = 0):
-        self.chat_id   = chat_id
-        self.guild_id  = guild_id
-        self.msg_id    = msg_id
-        self.date      = date
-        self.user_id   = user_id
-        self.user_name = user_name
-        self.username  = username       # "@handle" or ""
-        self.text      = text[:400]
-
-
-def feed_push(entry: FeedEntry) -> None:
-    q = _feed.setdefault(entry.chat_id, deque(maxlen=MAX_FEED_BUFFER))
-    q.appendleft(entry)   # newest first
-
-
-def feed_get(chat_id: int, n: int = 10) -> list[FeedEntry]:
-    q = _feed.get(chat_id)
-    if not q:
-        return []
-    return list(q)[:max(1, min(n, MAX_FEED_BUFFER))]
-
-
-def feed_size(chat_id: int) -> int:
-    q = _feed.get(chat_id)
-    return len(q) if q else 0
-
-
-def feed_list_chats() -> list[int]:
-    """Return all channel_ids that have at least one buffered message."""
-    return [cid for cid, q in _feed.items() if q]
-
-
-# ── Warn system (in-memory, persisted via bot_config) ─────────────────────────
-# Scope key is guild_id (server-wide on Discord) or channel_id fallback.
-_warns: dict[tuple[int, int], int] = {}   # (scope_id, user_id) → count
-MAX_WARNS = 3
-
-
-def warn_get(scope_id: int, user_id: int) -> int:
-    return _warns.get((scope_id, user_id), 0)
-
-
-def warn_add(scope_id: int, user_id: int) -> int:
-    key = (scope_id, user_id)
-    _warns[key] = _warns.get(key, 0) + 1
-    _fire(db.config_set(f"warns:{scope_id}:{user_id}", _warns[key]))
-    return _warns[key]
-
-
-def warn_reset(scope_id: int, user_id: int) -> None:
-    _warns.pop((scope_id, user_id), None)
-    _fire(db.config_delete(f"warns:{scope_id}:{user_id}"))
-
-
-def warn_get_all(scope_id: int) -> dict[int, int]:
-    return {uid: cnt for (sid, uid), cnt in _warns.items() if sid == scope_id}
-
-
-def get_max_warns() -> int:
-    return MAX_WARNS
 
 
 # ── User directory (username → user_id resolution) ───────────────────────────
@@ -250,22 +145,10 @@ async def load_all_async() -> None:
     all_cfg = await db.config_get_all()
 
     for key, value in all_cfg.items():
-        if key.startswith("topic_mode:"):
-            try:
-                _topic_mode[int(key.split(":", 1)[1])] = bool(value)
-            except (ValueError, IndexError):
-                pass
-        elif key.startswith("conv_cfg:"):
+        if key.startswith("conv_cfg:"):
             cid = key[len("conv_cfg:"):]
             if isinstance(value, dict):
                 _conv_cfg[cid] = value
-        elif key.startswith("warns:"):
-            parts = key.split(":")
-            if len(parts) == 3:
-                try:
-                    _warns[(int(parts[1]), int(parts[2]))] = int(value)
-                except (ValueError, IndexError):
-                    pass
         elif key.startswith("user:"):
             try:
                 uid = int(key.split(":", 1)[1])
@@ -277,27 +160,41 @@ async def load_all_async() -> None:
                 if uname:
                     _username_to_id[uname] = uid
 
+    # Restore persisted AI channel context settings
+    if "ai_ctx_msgs" in all_cfg:
+        try:
+            config.AI_CTX_MSGS = max(0, min(int(all_cfg["ai_ctx_msgs"]), 100))
+        except (TypeError, ValueError):
+            pass
+    if "ai_ctx_chars" in all_cfg:
+        try:
+            config.AI_CTX_CHARS = max(500, min(int(all_cfg["ai_ctx_chars"]), 20000))
+        except (TypeError, ValueError):
+            pass
+    if "ai_log_groups" in all_cfg:
+        config.GROUP_CONTEXT_ENABLED = bool(all_cfg["ai_log_groups"])
+
     convs = await db.conv_load_all(MAX_HISTORY)
     _conversations.update(convs)
 
     _log.info(
-        "[state] Loaded: %d topic_mode, %d conv_cfg, %d conversations, %d warn entries, %d known users.",
-        sum(1 for k in all_cfg if k.startswith("topic_mode:")),
-        sum(1 for k in all_cfg if k.startswith("conv_cfg:")),
+        "[state] Loaded: %d conv_cfg, %d conversations, %d known users.",
+        len(_conv_cfg),
         len(_conversations),
-        len(_warns),
         len(_user_directory),
     )
 
 
 # ── Conversation key builder ──────────────────────────────────────────────────
-def conv_id(chat_id: int, user_id: int, thread_id: Optional[int],
-            is_private: bool, topic_mode_flag: bool) -> str:
+def conv_id(chat_id: int, user_id: int, is_private: bool) -> str:
+    """
+    Build conversation key directly from Discord's native channel.id.
+      • DM                   → u:{user_id}
+      • Channel / Thread     → g:{channel_id}  (or g:{channel_id}:u:{user_id})
+    """
     if is_private:
         return f"u:{user_id}"
-    if topic_mode_flag and thread_id:
-        return f"g:{chat_id}:t:{thread_id}"
-    if GROUP_CONTEXT_ENABLED:
+    if config.GROUP_CONTEXT_ENABLED:
         return f"g:{chat_id}"
     return f"g:{chat_id}:u:{user_id}"
 
@@ -348,16 +245,6 @@ def clear(cid: str) -> None:
 def clear_all() -> None:
     _conversations.clear()
     _fire(db.conv_delete_all())
-
-
-# ── Topic / Thread isolation mode ─────────────────────────────────────────────
-def topic_mode(chat_id: int) -> bool:
-    return _topic_mode.get(chat_id, False)
-
-
-def set_topic_mode(chat_id: int, enabled: bool) -> None:
-    _topic_mode[chat_id] = enabled
-    _fire(db.config_set(f"topic_mode:{chat_id}", enabled))
 
 
 # ── Per-conversation config ───────────────────────────────────────────────────

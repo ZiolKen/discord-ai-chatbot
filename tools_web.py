@@ -308,6 +308,13 @@ _FETCH_HEADERS = {
 
 
 async def fetch_url(url: str) -> str:
+    import utils
+    if utils.parse_message_link(url):
+        return (
+            "ℹ️ Đây là link tin nhắn Discord — hãy gọi tool "
+            "dc_fetch_message(message_link=...) để đọc nội dung tin nhắn này."
+        )
+
     safe, reason = _is_safe_url(url)
     if not safe:
         return f"❌ URL bị chặn: {reason}"

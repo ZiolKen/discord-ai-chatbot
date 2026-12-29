@@ -142,11 +142,9 @@ TZ_OFFSET_HOURS: float      = _env_float("TZ_OFFSET_HOURS", 7.0)   # display tim
 AI_CTX_MSGS: int            = _env_int("AI_CTX_MSGS", 30)
 AI_CTX_CHARS: int           = _env_int("AI_CTX_CHARS", 6000)
 
-# ── Monitor & Proxy ───────────────────────────────────────────────────────
-# Supports TARGET_CHANNEL_ID (primary) or TARGET_GROUP_ID (fallback)
-TARGET_CHANNEL_ID: int = _env_int("TARGET_CHANNEL_ID", _env_int("TARGET_GROUP_ID", 0))
-MONITOR_MODE: bool     = _env_bool("MONITOR_MODE", False)
-PROXY_MODE: bool       = _env_bool("PROXY_MODE", False)
+# ── Voice & Neural TTS (edge-tts) ─────────────────────────────────────────
+TTS_VOICE_VI: str = _env_str("TTS_VOICE_VI", "vi-VN-HoaiMyNeural")
+TTS_VOICE_EN: str = _env_str("TTS_VOICE_EN", "en-US-AriaNeural")
 
 # ── Cryptography (Fernet) ─────────────────────────────────────────────────
 ENCRYPTION_KEY: str = _env_str("ENCRYPTION_KEY", "")
